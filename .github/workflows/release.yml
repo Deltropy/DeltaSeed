@@ -56,7 +56,7 @@ jobs:
             type=raw,value=${{ steps.tag.outputs.name }}
             type=raw,value=latest,enable=${{ !contains(steps.tag.outputs.name, '-') }}
 
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           target: runtime
