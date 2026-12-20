@@ -1,157 +1,125 @@
 <p align="center">
-  <img src="frontend/public/deltaseed-logo.png" alt="DeltaSeed logo" width="128" height="128" />
+  <img src="docs/deltaseed-cover.jpg" alt="DeltaSeed — Agent-oriented full-stack low-code framework for SaaS platforms" width="100%" />
 </p>
 
-# DeltaSeed
+<p align="center">
+  <img src="frontend/public/deltaseed-logo.png" alt="DeltaSeed logo" width="84" height="84" />
+</p>
 
-An agent-oriented full-stack low-code framework for SaaS platforms.
+<h1 align="center">DeltaSeed</h1>
 
-DeltaSeed ships the production foundation every SaaS needs — accounts, workspaces,
-roles, invitations, API keys, usage metering, content-addressed file storage and
-deployment — so agents and teams can assemble, extend and launch their product
-without rebuilding auth and tenancy.
+<p align="center">
+  <strong>An agent-oriented full-stack low-code framework for SaaS platforms.</strong>
+</p>
 
-Use it as the first commit of your next SaaS instead of starting from an empty repo.
+<p align="center">
+  English · <a href="README.zh-CN.md">简体中文</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="AGENTS.md">AGENTS.md</a> · <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-Built by [DeltaRAG Studio](https://github.com/DeltaRAG-Studio).
+<p align="center">
+  <a href="https://github.com/Deltropy/DeltaSeed/releases"><img src="https://img.shields.io/github/v/release/Deltropy/DeltaSeed?style=flat-square&color=10b981" alt="Release" /></a>
+  <a href="https://github.com/Deltropy/DeltaSeed/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Deltropy/DeltaSeed/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square" alt="License" /></a>
+  <br />
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=111827" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/SQLite_%7C_PostgreSQL-RLS-336791?style=flat-square&logo=postgresql&logoColor=white" alt="SQLite & PostgreSQL" />
+  <img src="https://img.shields.io/badge/Redis-Optional-DC382D?style=flat-square&logo=redis&logoColor=white" alt="Redis" />
+  <img src="https://img.shields.io/badge/Docker-Multi--Arch-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
+</p>
 
-## What you get
+---
 
-**Backend (FastAPI)**
+DeltaSeed ships the production foundation every multi-tenant SaaS needs — accounts, workspaces, roles, invitations, API keys, usage metering, content-addressed file storage, SaaS business primitives, and deployment — so **AI coding agents and small teams** can assemble, extend, and launch real products without rebuilding auth and tenancy.
+
+Use it as the first commit of your next SaaS instead of starting from an empty repository.
+
+Built by [Deltropy](https://github.com/Deltropy).
+
+## What You Get
+
+### Backend (FastAPI)
 
 | Area | Included |
 | --- | --- |
-| Accounts | Email + password, Passkey (WebAuthn), OAuth binding, email verification, password reset codes, session cookies with TTL |
-| Tenancy | Workspaces, membership roles (`admin`/`member`/`viewer`/`pending`), switching, invite links, join links, per-workspace policy |
-| Platform | First-admin bootstrap, admin user CRUD, access moderation, signup/session policy, admin token, white-label `BrandConfig` |
-| API keys | Scoped `ds_…` keys, SHA-256 digest storage, per-workspace revocation, last-used tracking, module-declared scopes |
-| SaaS primitives | Tenant-scoped document collection store (`svc.collection`), module SQL migrations (`SchemaMigration`), workspace audit log (`svc.audit`), metered plan quotas (`svc.entitlements`), async background jobs (`svc.jobs`), public route rate limiter |
-| Usage | Token usage events recorded per tenant/user/source/model, aggregated summary API |
-| Files | Content-addressed blob store (local disk or S3-compatible), unified upload (`POST /api/v1/blobs`), per-resource ACLs |
-| Storage | SQLite by default; PostgreSQL with optional row-level security for production |
-| Ops | Health/infrastructure endpoints, readiness CLI (`deltaseed-doctor`), demo-mode guards, rate limiting, SSRF guard |
+| **Accounts** | Email + password, Passkey (WebAuthn), OAuth binding, email verification, password reset codes, server-side session cookies with TTL |
+| **Tenancy** | Workspaces, membership roles (`admin` / `member` / `viewer` / `pending`), switching, invite links, join links, per-workspace policy |
+| **Platform** | First-admin bootstrap, admin user CRUD, access moderation with appeals, signup/session policy, admin token, white-label `BrandConfig` |
+| **API Keys** | Scoped `ds_…` keys, SHA-256 digest storage, per-workspace revocation, last-used tracking, module-declared scopes |
+| **SaaS Primitives** | Tenant-scoped document collection store (`svc.collection`), idempotent SQL migrations (`SchemaMigration`), workspace audit log (`svc.audit`), metered plan quotas (`svc.entitlements`), async background jobs (`svc.jobs`), public route rate limiter |
+| **Usage** | Token & metered usage events per tenant/user/source/model, aggregated summary API, daily CSV export |
+| **Files** | Content-addressed blob store (local disk or S3-compatible), unified upload (`POST /api/v1/blobs`), per-resource ACLs |
+| **Storage** | SQLite (WAL) by default; PostgreSQL with optional per-tenant Row-Level Security (RLS) for production |
+| **Ops** | Health & infrastructure endpoints, readiness CLI (`deltaseed-doctor`), demo-mode guards, rate limiting, SSRF guard |
 
-**Frontend (React 19 + Vite + Tailwind 4)**
+### Frontend (React 19 + Vite + Tailwind CSS 4)
 
-Landing and sign-in, multi-step registration, legal pages, overview, member
-directory, usage dashboard with daily CSV export, workspace settings with API key management,
-centralized brand config (`src/config/brand.ts`), pluggable product module registry
-(`src/modules/registry.ts`), OpenAPI-synced TypeScript types, seven UI locales, light/dark
-themes, installable PWA shell.
-Settings → About shows the frontend version, enabled server modules, licence and changelog. When supported, you can install the app there.
+- **Auth & Shell**: Landing and sign-in, multi-step registration, legal pages, floating sidebar shell kit (`components/shell`), ⌘K command palette, workspace switcher, light/dark themes, seven UI locales, installable PWA shell.
+- **Core Pages**: Overview, member directory, usage dashboard with daily CSV export, tabbed settings kit (`Profile`, `Workspace`, `API Keys`, `Users`, `Identity`, `About`).
+- **Agent-Friendly Extensibility**: Centralized brand config (`frontend/src/config/brand.ts`), pluggable product module registry (`frontend/src/modules/registry.ts`), and OpenAPI-synced TypeScript definitions (`frontend/src/api/openapi.generated.ts`).
 
-## Optional modules
+## Optional Modules
 
-Modules live behind a registry, not behind comments. `src/deltaseed/features/registry.py`
-declares each optional capability with its configuration flag and router factory; anything
-not enabled is never mounted, so the route genuinely returns 404.
+Modules live behind a declarative registry (`src/deltaseed/features/registry.py`), not behind comments. Anything disabled is never mounted, so disabled routes genuinely return `404`.
 
-| Module | Flag | What it adds |
+| Module | Flag | What It Adds |
 | --- | --- | --- |
-| `identity` | on by default, `DELTASEED_IDENTITY_ENABLED=0` to remove | Sign-in extras beyond email and password: email verification, password reset, OAuth providers (GitHub, Google, custom OIDC), passkeys, and the terms gate for accounts an OAuth provider created. Each part degrades on its own — password reset answers 404 until SMTP allows it. Platform administrators configure it under Settings → Identity. |
-| `sso` | `DELTASEED_SSO_ENABLED=1` | Enterprise SSO: one OIDC provider per workspace, administrator configuration with test-before-enable, invitation-bound first sign-in, explicit account linking, and a session scoped to that workspace. | 
-| `ai` | `DELTASEED_AI_ENABLED=1` | Conversation storage, an OpenAI-compatible `/api/v1/chat/completions` (streaming and not), usage metering. Ships disabled. |
-| `agent_example` | `DELTASEED_AGENT_EXAMPLE_ENABLED=1` | A local text statistics tool with workspace access, scoped API keys and call metering. Ships disabled. |
-| `billing` | `DELTASEED_BILLING_ENABLED=1` | Stripe Checkout and the hosted Billing Portal per workspace, with a signed webhook as the only writer of a paid plan. Needs both Stripe keys. |
-| `webhooks` | `DELTASEED_WEBHOOKS_ENABLED=1` | Workspace-managed outbound webhooks with HMAC-SHA256 signing, encrypted secrets, SSRF guard, retries and delivery logs. |
-
-Adding your own takes one command (`make scaffold NAME=<name>`) or three steps — create
-`features/<name>/router.py`, declare optional `permissions` / `api_scopes` / `blob_kinds` /
-`migrations` on a `Feature` entry, and register a frontend `ProductModule` in
-`frontend/src/modules/registry.ts`. See [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md),
-[`examples/tickets_blueprint.py`](examples/tickets_blueprint.py) and
-[CONTRIBUTING.md](CONTRIBUTING.md).
+| `identity` | On by default (`DELTASEED_IDENTITY_ENABLED=0` to disable) | Sign-in extras: email verification, password reset, OAuth providers (GitHub, Google, custom OIDC), passkeys, and the OAuth terms gate. Managed under **Settings → Identity**. |
+| `sso` | `DELTASEED_SSO_ENABLED=1` | Enterprise SSO: one OIDC provider per workspace, test-before-enable, invitation-bound first sign-in, explicit account linking, and workspace-scoped sessions. |
+| `ai` | `DELTASEED_AI_ENABLED=1` | Conversation storage, OpenAI-compatible `/api/v1/chat/completions` (streaming & non-streaming), provider presets, SSRF endpoint guard, and token metering. |
+| `agent_example` | `DELTASEED_AGENT_EXAMPLE_ENABLED=1` | Minimal text statistics tool with Overview UI, scoped API key (`agent:example`), and zero-token usage metering. |
+| `billing` | `DELTASEED_BILLING_ENABLED=1` | Per-workspace Stripe Checkout and Billing Portal; signed, idempotent webhook as the sole writer of paid plans. Requires both Stripe keys. |
+| `webhooks` | `DELTASEED_WEBHOOKS_ENABLED=1` | Workspace-managed outbound webhooks with HMAC-SHA256 signing, `SecretBox`-encrypted secrets, SSRF guard, retries, and delivery logs. |
 
 ```bash
 DELTASEED_AI_ENABLED=1 DELTASEED_LLM_BASE_URL=https://api.openai.com/v1 \
 DELTASEED_LLM_API_KEY=sk-... deltaseed-api
-curl -s localhost:8000/api/v1/system/health | python3 -m json.tool   # "features": ["ai"]
+curl -s localhost:8000/api/v1/system/health | python3 -m json.tool
 ```
 
-### Agent example
+### Agent Workflow & Scaffolding
 
-Start the app with `DELTASEED_AGENT_EXAMPLE_ENABLED=1`, then sign in as a workspace
-member or administrator. Open **Overview** and run **Agent example**. Each successful
-call records one usage event with zero model tokens. The tool does not store input text
-or contact a model provider.
+DeltaSeed is designed so AI coding agents can ship new SaaS verticals in minutes without editing core framework files:
 
-For programmatic use, create a workspace API key with only `agent:example` in
-**Settings → API keys**. Use that workspace's ID and the new key:
+1. **Read [`AGENTS.md`](AGENTS.md)** for the full architecture map, extension contracts, and tenant-isolation invariants.
+2. **Scaffold a full-stack module** in one command:
+   ```bash
+   make scaffold NAME=tickets
+   ```
+   Generates a tenant-isolated CRUD router (`svc.collection`), cross-workspace isolation pytest, and frontend `ProductModule` stub.
+3. **Declare module capabilities** on a `Feature` entry in `src/deltaseed/features/registry.py` (`permissions`, `api_scopes`, `blob_kinds`, `migrations`) and register the frontend module in `frontend/src/modules/registry.ts`.
+4. **Sync types & verify readiness**:
+   ```bash
+   make api-types   # FastAPI OpenAPI -> frontend/src/api/openapi.generated.ts
+   make doctor      # Environment, storage, features & SPA check (--json supported)
+   ```
+
+See [`examples/tickets_blueprint.py`](examples/tickets_blueprint.py) for a complete, CI-tested reference SaaS module combining collections, SQL migrations, quotas, audit logs, async jobs, blob uploads, and outbound webhooks.
+
+### Agent Example
+
+Start with `DELTASEED_AGENT_EXAMPLE_ENABLED=1`, sign in, and open **Overview → Agent example**, or call it programmatically with a workspace API key scoped to `agent:example`:
 
 ```bash
 curl -fsS "$DELTASEED_URL/api/v1/workspaces/$WORKSPACE_ID/agent-example/text-stats" \
   -H "Authorization: Bearer $API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"text":"hello\nworld"}'
+# {"characters":11,"lines":2}
 ```
 
-The result is `{"characters":11,"lines":2}`. Browser calls appear in your personal usage.
-Workspace administrators can see API key calls under **Usage → Workspace**.
-With Compose, set the same feature flag in `.env` and recreate the app service.
-The endpoint returns 404 when the feature is disabled.
+### Enterprise SSO & Stripe Billing
 
-### Chat usage and retries
+- **Enterprise SSO**: Set `DELTASEED_SSO_ENABLED=1` and `DELTASEED_PUBLIC_BASE_URL=https://app.example.com`. `DELTASEED_SSO_REQUIRED_PLAN` (default `enterprise`, empty for all plans) controls plan eligibility.
+- **Stripe Billing**: Set `DELTASEED_BILLING_ENABLED=1`, `DELTASEED_STRIPE_SECRET_KEY`, `DELTASEED_STRIPE_WEBHOOK_SECRET`, `DELTASEED_STRIPE_PRICES="team=price_123,enterprise=price_456"`, and `DELTASEED_PUBLIC_BASE_URL`. Point Stripe webhooks to `POST /api/v1/billing/webhook` (`checkout.session.completed`, `customer.subscription.created|updated|deleted`, `invoice.payment_failed`).
 
-Usage prefers provider-reported token counts, including zeros. Missing counts are
-estimated from the submitted context and the generated text. An interrupted stream is
-recorded when DeltaSeed observed output or received provider usage. A stream that
-fails before either of those signals adds no usage event. Only completed turns are
-added to conversation history.
+## Quick Start
 
-Each retry makes a new provider call. If both attempts generate output, both appear
-in usage. The usage page and its daily CSV share the same workspace, actor and UTC
-date range.
-
-### Enterprise SSO
-
-SSO needs the origin the identity provider will redirect back to:
-
-```bash
-DELTASEED_SSO_ENABLED=1 DELTASEED_PUBLIC_BASE_URL=https://app.example.com deltaseed-api
-```
-
-A workspace administrator then opens **Settings → Enterprise single sign-on**, enters the
-Issuer URL, Client ID and secret, completes a test sign-in, and only then enables it. The
-provider must support RS256 ID tokens, S256 PKCE and a confidential client
-(`client_secret_basic` or `client_secret_post`); discovery is fetched over HTTPS from a
-public address only.
-
-`DELTASEED_SSO_REQUIRED_PLAN` (default `enterprise`) decides which workspace plan may
-turn it on — set it to an empty string to offer SSO on every plan. An SSO session is
-narrower than a normal one: it is valid for that one workspace, current only while the
-configuration revision is unchanged, and cannot reach platform administration.
-
-### Stripe billing
-
-Billing needs both Stripe keys and the origin Checkout returns to:
-
-```bash
-DELTASEED_BILLING_ENABLED=1 \
-DELTASEED_STRIPE_SECRET_KEY=sk_live_... \
-DELTASEED_STRIPE_WEBHOOK_SECRET=whsec_... \
-DELTASEED_STRIPE_PRICES="team=price_123,enterprise=price_456" \
-DELTASEED_PUBLIC_BASE_URL=https://app.example.com deltaseed-api
-```
-
-Point Stripe's webhook at `POST /api/v1/billing/webhook` and subscribe to
-`checkout.session.completed`, `customer.subscription.created|updated|deleted` and
-`invoice.payment_failed`. The module stays unmounted unless both keys are present:
-without the webhook secret no subscription could be verified, so Checkout would only
-take a payment the deployment cannot honour.
-
-A workspace administrator starts a purchase from the API —
-`POST /api/v1/tenants/{id}/billing/checkout` with a plan name, and `/portal` for the
-hosted Billing Portal. The price comes from `DELTASEED_STRIPE_PRICES`, never from the
-client. The signed webhook is the only writer of a paid plan: an `active` or `trialing`
-subscription grants the mapped plan, `canceled` / `unpaid` / `incomplete_expired` falls
-back to `DELTASEED_BILLING_FREE_PLAN` (default `personal`), and `past_due` keeps the
-plan while Stripe retries the card. A cancellation scheduled for the end of the billing
-period keeps the plan until the subscription ends. Recent event IDs are deduplicated,
-and delayed subscription snapshots cannot overwrite a newer recorded plan. Stripe
-customers stay bound to their original workspace.
-
-
-## Quick start
+### Local Development
 
 ```bash
 # 1. Backend (Python 3.11+)
@@ -163,122 +131,93 @@ deltaseed-api            # http://127.0.0.1:8000
 cd frontend && pnpm install && pnpm dev
 ```
 
-Open http://127.0.0.1:8000 on a fresh database: the first registration becomes the
-platform administrator, so bind to loopback until that account exists.
+Open `http://127.0.0.1:8000` on a fresh database: the first registration becomes the platform administrator, so keep the server bound to loopback (or set `DELTASEED_BOOTSTRAP_TOKEN`) until that account exists.
 
-### Docker
+### Docker Compose
 
 ```bash
 cp .env.example .env
-docker compose up --build              # SQLite, single container
+docker compose up --build                                                     # SQLite, single container
 docker compose -f docker-compose.yml -f compose.postgres.yml --profile postgres up --build
 ```
 
-## Development
+For multi-replica deployments with shared PostgreSQL, Redis, and S3-compatible storage, see [`deploy/README.md`](deploy/README.md).
 
-See the [project roadmap](ROADMAP.md) for milestones and acceptance criteria.
+## Development & Releases
 
 ```bash
-make install                # uv sync + pnpm install, both from lockfiles
-make dev                    # API with reload + Vite dev server
+make install                # uv sync + pnpm install from lockfiles
+make dev                    # API with hot reload + Vite dev server
 make scaffold NAME=tickets  # scaffold a full-stack tenant-isolated product module
-make api-types              # export FastAPI OpenAPI schemas to frontend/src/api/openapi.generated.ts
-make doctor                 # check environment, storage, features and frontend dist (--json supported)
-make smoke                  # exactly what CI runs: ruff, pytest, typecheck, tests, build, compose
-make release-check          # assert the tree is ready to tag
+make api-types              # sync FastAPI OpenAPI schemas to TypeScript
+make doctor                 # environment & readiness diagnostics (--json supported)
+make smoke                  # local CI: ruff, pytest, typecheck, tests, build, compose
+make release-check          # verify the tree is ready to tag
 ```
 
-- Backend: `ruff` (100 columns), `pytest`, async tests with one isolated SQLite database per test.
-- Frontend: `strict` TypeScript, `tsc --noEmit`, vitest.
-- Practice: business rules live in `service.py` / `auth.py`; routers only translate HTTP.
-  New persistence goes behind `StorageBackend` with implementations in both backends.
-- `pre-commit install` wires ruff and the frontend typecheck into your commits.
-
-Details and commit conventions: [CONTRIBUTING.md](CONTRIBUTING.md). Security posture and
-deployment hardening: [SECURITY.md](SECURITY.md).
-
-## Releases
-
-Versions follow SemVer; `CHANGELOG.md` follows Keep a Changelog. Pushing a `vX.Y.Z` tag
-runs verification, publishes a multi-arch image to GHCR, packages the wheel/sdist, the
-SPA bundle and a deployment bundle with `SHA256SUMS`, and opens a GitHub release whose
-body is extracted from the changelog. `release.yml` fails if the tag and the
-`pyproject.toml` version disagree.
+Versions follow SemVer and [`CHANGELOG.md`](CHANGELOG.md) follows Keep a Changelog. Pushing a `vX.Y.Z` tag runs CI verification, publishes a multi-arch image to GHCR, builds wheel/sdist/SPA/deployment bundles with `SHA256SUMS`, and publishes a GitHub Release extracted from the changelog. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Configuration
 
-Every setting is an environment variable (`DELTASEED_*`) or a `deltaseed.yaml` file.
-The full list lives in [`.env.example`](.env.example). The important ones:
+Every setting is an environment variable (`DELTASEED_*`) or a `deltaseed.yaml` file. Full reference in [`.env.example`](.env.example).
 
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `DELTASEED_STORAGE_BACKEND` | `sqlite` | `postgres` for multi-instance deployments |
-| `DELTASEED_POSTGRES_DSN` | — | Required when the backend is Postgres |
-| `DELTASEED_POSTGRES_RLS_ENABLED` | `false` | Enables per-tenant row-level security |
-| `DELTASEED_CACHE_BACKEND` | `memory` | `redis` when you run more than one worker |
+| `DELTASEED_POSTGRES_DSN` | — | Required when `storage.backend=postgres` |
+| `DELTASEED_POSTGRES_RLS_ENABLED` | `false` | Enables per-tenant PostgreSQL Row-Level Security |
+| `DELTASEED_CACHE_BACKEND` | `memory` | `redis` when running more than one worker |
 | `DELTASEED_ALLOW_OPEN_SIGNUP` | `true` | Disable to require invitations |
 | `DELTASEED_SESSION_TTL_HOURS` | `168` | Session cookie lifetime |
-| `DELTASEED_BOOTSTRAP_TOKEN` | — | One-time token to create the first admin on a public host |
-| `DELTASEED_ADMIN_TOKEN` | — | Static token for platform endpoints |
-| `DELTASEED_MASTER_KEY` | auto-generated file | Encrypts stored provider secrets |
-| `DELTASEED_IDENTITY_ENABLED` | `true` | Sign-in extras (verification, reset, OAuth, passkeys); `false` removes the routes |
-| `DELTASEED_AI_ENABLED` | `false` | Turns on the optional AI module |
-| `DELTASEED_LLM_PROVIDER` | `openai_compat` | `openai_compat`, `deepseek`, `ollama`, `vllm` or `none` (module stays unmounted) |
-| `DELTASEED_LLM_BASE_URL` | provider preset | Overrides the preset endpoint |
-| `DELTASEED_ALLOW_LOCAL_PROVIDER_URLS` | `true` | Set to `false` to require a public model endpoint (pinned off in demo mode) |
-| `DELTASEED_BILLING_ENABLED` | `false` | Turns on the Stripe billing module (needs both keys below) |
-| `DELTASEED_STRIPE_SECRET_KEY` | — | Stripe secret key; without it the module stays unmounted |
-| `DELTASEED_STRIPE_WEBHOOK_SECRET` | — | Signing secret for `POST /api/v1/billing/webhook` |
-| `DELTASEED_STRIPE_PRICES` | — | `team=price_123,enterprise=price_456` — plan to Stripe price |
-| `DELTASEED_BILLING_FREE_PLAN` | `personal` | Plan a workspace falls back to when a subscription ends |
-| `DELTASEED_WEBHOOKS_ENABLED` | `false` | Turns on workspace-managed outbound webhooks |
+| `DELTASEED_BOOTSTRAP_TOKEN` | — | One-time token to register the first admin on a public host |
+| `DELTASEED_ADMIN_TOKEN` | — | Static token for platform administration endpoints |
+| `DELTASEED_MASTER_KEY` | auto-generated file | Encrypts stored provider & webhook secrets |
+| `DELTASEED_BRAND_NAME` | `DeltaSeed` | White-label product name for API title, health output, and emails |
+| `DELTASEED_IDENTITY_ENABLED` | `true` | Sign-in extras (verification, reset, OAuth, passkeys) |
+| `DELTASEED_SSO_ENABLED` | `false` | Enables per-workspace Enterprise OIDC SSO |
+| `DELTASEED_AI_ENABLED` | `false` | Enables the optional AI chat module |
+| `DELTASEED_LLM_PROVIDER` | `openai_compat` | `openai_compat`, `deepseek`, `ollama`, `vllm`, or `none` |
+| `DELTASEED_ALLOW_LOCAL_PROVIDER_URLS` | `true` | Set `false` to block private/loopback model endpoints |
+| `DELTASEED_BILLING_ENABLED` | `false` | Enables Stripe billing (requires secret + webhook keys) |
+| `DELTASEED_BILLING_FREE_PLAN` | `personal` | Fallback plan when a paid subscription ends |
+| `DELTASEED_WEBHOOKS_ENABLED` | `false` | Enables workspace-managed outbound webhooks |
 | `DELTASEED_WEBHOOKS_ALLOW_LOCAL` | `false` | Allow local/private webhook targets (off by default for SSRF safety) |
-| `DELTASEED_BRAND_NAME` | `DeltaSeed` | White-label product name for API title, health output and emails |
 
 ## Layout
 
-```
-.github/workflows/        ci.yml (lint/tests/build/smoke), release.yml (tag -> image + release)
-deploy/                    nginx reverse proxy, systemd units, deployment notes
-scripts/                   dev.sh (hot reload), smoke.sh (local CI)
+```text
+AGENTS.md                  Agent operating manual: architecture, extension rules, invariants
+ROADMAP.md                 Multi-phase roadmap & completed milestones
+examples/                  CI-tested reference SaaS blueprints (tickets_blueprint.py)
+.github/workflows/         ci.yml (lint/tests/build/smoke), release.yml (tag -> GHCR + release)
+deploy/                    nginx reverse proxy, systemd units, multi-replica runbooks
+scripts/                   dev.sh, smoke.sh, scaffold_module.py, sync_api_types.py
 src/deltaseed/
-  auth.py                 RBAC manager: users, sessions, workspaces, invitations, passkeys
-  identity.py             identity provider configuration (OAuth, SMTP, SSO)
-  service.py              application facade wired into every router
-  features/               optional modules + registry (see "Optional modules")
-  config.py               settings models + environment overrides
-  home_workspace.py       creates the workspace owned by a new account
-  storage/                SQLite + PostgreSQL backends, CAS, event bus, tenant context
+  auth.py                  Multi-tenant RBAC: users, sessions, workspaces, invites, passkeys
+  config.py                Pydantic settings + DELTASEED_* environment overrides
+  service.py               Application facade wired into every router
+  doctor.py                Readiness CLI (deltaseed-doctor)
+  engine/                  api_keys, audit, entitlements, jobs, usage, demo_mode
+  features/                Optional modules + registry (identity, sso, ai, agent_example, billing, webhooks)
+  storage/                 SQLite + PostgreSQL backends, collections, migrations, CAS, event bus
   interfaces/
-    api.py                FastAPI app, router registration, SPA hosting
-    deps.py               authentication → tenant resolution for every request
-    routers/              auth, team, api keys, usage, settings, system, blobs
+    api.py                 FastAPI app factory, router registration, SPA hosting
+    deps.py                Auth -> tenant resolution, plan/quota gating, public rate limiter
+    routers/               auth, team, api_keys, usage, audit, jobs, settings, system, blobs
 frontend/src/
-  App.tsx                 routing
-  components/layout       application shell
-  pages/                  landing, overview, people, usage, settings
-  stores/                 auth + workspace state
+  config/brand.ts          Centralized brand name, logo, home route, and repo URL
+  modules/registry.ts      ProductModule registry (routes, navItems, titles, ⌘K commands)
+  api/openapi.generated.ts OpenAPI-synced TypeScript paths & schemas
+  components/shell         Config-driven application shell kit
+  components/settings      Reusable tabbed settings kit
+  pages/                   landing, overview, people, usage, settings, sso
 ```
 
-## Security notes
+## Security & Scope
 
-- The first account created on an empty database becomes the platform administrator.
-  On a non-loopback host this requires `DELTASEED_BOOTSTRAP_TOKEN`.
-- Passwords use PBKDF2 via `cryptography`; sessions are opaque tokens stored server-side.
-- API keys are shown once and stored as SHA-256 digests.
-- Set `DELTASEED_MASTER_KEY` in production; otherwise the key file is created next to
-  the database and must be included in backups.
-- The demo-mode guards (`DELTASEED_DEMO_MODE=1`) block writes — useful for a public
-  preview instance.
-
-## Scope
-
-Document ingestion, parsing, chunking, embeddings, vector search, bi-temporal versioning,
-MCP connectors, benchmarks and the chat-with-your-docs experience are intentionally not
-part of DeltaSeed. It stays focused on the DeltaSeed SaaS foundation; retrieval-augmented
-workloads belong to the [DeltaRAG Studio](https://github.com/DeltaRAG-Studio/DeltaRAG)
-knowledge engine.
+- **Security**: PBKDF2/scrypt password hashing, opaque server-side sessions, once-shown SHA-256 API keys, encrypted provider/webhook secrets (`DELTASEED_MASTER_KEY`), SSRF guards, and read-only demo mode (`DELTASEED_DEMO_MODE=1`). Details in [`SECURITY.md`](SECURITY.md).
+- **Out of Scope**: Document ingestion, parsing, chunking, embeddings, vector search, bi-temporal versioning, and RAG benchmarks intentionally live in [DeltaRAG](https://github.com/Deltropy/DeltaRAG). DeltaSeed stays focused on the reusable multi-tenant SaaS foundation.
 
 ## License
 
-Apache-2.0 — same as the upstream project. See [LICENSE](LICENSE).
+Apache-2.0. See [`LICENSE`](LICENSE).
