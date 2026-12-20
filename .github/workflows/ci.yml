@@ -96,7 +96,7 @@ jobs:
           docker compose -f docker-compose.yml -f compose.postgres.yml -f compose.redis.yml \
             -f compose.replicas.yml --profile postgres --profile redis config --quiet
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build runtime image
         uses: docker/build-push-action@v6
