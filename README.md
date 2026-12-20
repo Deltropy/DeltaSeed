@@ -23,18 +23,21 @@ Built by [DeltaRAG Studio](https://github.com/DeltaRAG-Studio).
 | --- | --- |
 | Accounts | Email + password, Passkey (WebAuthn), OAuth binding, email verification, password reset codes, session cookies with TTL |
 | Tenancy | Workspaces, membership roles (`admin`/`member`/`viewer`/`pending`), switching, invite links, join links, per-workspace policy |
-| Platform | First-admin bootstrap, admin user CRUD, access moderation, signup/session policy, admin token |
-| API keys | Scoped `ds_…` keys, SHA-256 digest storage, per-workspace revocation, last-used tracking |
+| Platform | First-admin bootstrap, admin user CRUD, access moderation, signup/session policy, admin token, white-label `BrandConfig` |
+| API keys | Scoped `ds_…` keys, SHA-256 digest storage, per-workspace revocation, last-used tracking, module-declared scopes |
+| SaaS primitives | Tenant-scoped document collection store (`svc.collection`), module SQL migrations (`SchemaMigration`), workspace audit log (`svc.audit`), metered plan quotas (`svc.entitlements`), async background jobs (`svc.jobs`), public route rate limiter |
 | Usage | Token usage events recorded per tenant/user/source/model, aggregated summary API |
-| Files | Content-addressed blob store (local disk or S3-compatible), per-resource ACLs |
+| Files | Content-addressed blob store (local disk or S3-compatible), unified upload (`POST /api/v1/blobs`), per-resource ACLs |
 | Storage | SQLite by default; PostgreSQL with optional row-level security for production |
-| Ops | Health/infrastructure endpoints, demo-mode guards, rate limiting, SSRF guard |
+| Ops | Health/infrastructure endpoints, readiness CLI (`deltaseed-doctor`), demo-mode guards, rate limiting, SSRF guard |
 
 **Frontend (React 19 + Vite + Tailwind 4)**
 
 Landing and sign-in, multi-step registration, legal pages, overview, member
-directory, usage dashboard with daily CSV export, workspace settings with API key management, seven UI
-locales, light/dark themes, installable PWA shell.
+directory, usage dashboard with daily CSV export, workspace settings with API key management,
+centralized brand config (`src/config/brand.ts`), pluggable product module registry
+(`src/modules/registry.ts`), OpenAPI-synced TypeScript types, seven UI locales, light/dark
+themes, installable PWA shell.
 Settings → About shows the frontend version, enabled server modules, licence and changelog. When supported, you can install the app there.
 
 ## Optional modules
@@ -50,9 +53,13 @@ not enabled is never mounted, so the route genuinely returns 404.
 | `ai` | `DELTASEED_AI_ENABLED=1` | Conversation storage, an OpenAI-compatible `/api/v1/chat/completions` (streaming and not), usage metering. Ships disabled. |
 | `agent_example` | `DELTASEED_AGENT_EXAMPLE_ENABLED=1` | A local text statistics tool with workspace access, scoped API keys and call metering. Ships disabled. |
 | `billing` | `DELTASEED_BILLING_ENABLED=1` | Stripe Checkout and the hosted Billing Portal per workspace, with a signed webhook as the only writer of a paid plan. Needs both Stripe keys. |
+| `webhooks` | `DELTASEED_WEBHOOKS_ENABLED=1` | Workspace-managed outbound webhooks with HMAC-SHA256 signing, encrypted secrets, SSRF guard, retries and delivery logs. |
 
-Adding your own takes three steps — create `features/<name>/router.py`, add a config flag,
-register a `Feature` entry — and needs no change to the router table. See
+Adding your own takes one command (`make scaffold NAME=<name>`) or three steps — create
+`features/<name>/router.py`, declare optional `permissions` / `api_scopes` / `blob_kinds` /
+`migrations` on a `Feature` entry, and register a frontend `ProductModule` in
+`frontend/src/modules/registry.ts`. See [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md),
+[`examples/tickets_blueprint.py`](examples/tickets_blueprint.py) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
@@ -172,10 +179,13 @@ docker compose -f docker-compose.yml -f compose.postgres.yml --profile postgres 
 See the [project roadmap](ROADMAP.md) for milestones and acceptance criteria.
 
 ```bash
-make install          # uv sync + pnpm install, both from lockfiles
-make dev              # API with reload + Vite dev server
-make smoke            # exactly what CI runs: ruff, pytest, typecheck, tests, build, compose
-make release-check    # assert the tree is ready to tag
+make install                # uv sync + pnpm install, both from lockfiles
+make dev                    # API with reload + Vite dev server
+make scaffold NAME=tickets  # scaffold a full-stack tenant-isolated product module
+make api-types              # export FastAPI OpenAPI schemas to frontend/src/api/openapi.generated.ts
+make doctor                 # check environment, storage, features and frontend dist (--json supported)
+make smoke                  # exactly what CI runs: ruff, pytest, typecheck, tests, build, compose
+make release-check          # assert the tree is ready to tag
 ```
 
 - Backend: `ruff` (100 columns), `pytest`, async tests with one isolated SQLite database per test.
@@ -221,6 +231,9 @@ The full list lives in [`.env.example`](.env.example). The important ones:
 | `DELTASEED_STRIPE_WEBHOOK_SECRET` | — | Signing secret for `POST /api/v1/billing/webhook` |
 | `DELTASEED_STRIPE_PRICES` | — | `team=price_123,enterprise=price_456` — plan to Stripe price |
 | `DELTASEED_BILLING_FREE_PLAN` | `personal` | Plan a workspace falls back to when a subscription ends |
+| `DELTASEED_WEBHOOKS_ENABLED` | `false` | Turns on workspace-managed outbound webhooks |
+| `DELTASEED_WEBHOOKS_ALLOW_LOCAL` | `false` | Allow local/private webhook targets (off by default for SSRF safety) |
+| `DELTASEED_BRAND_NAME` | `DeltaSeed` | White-label product name for API title, health output and emails |
 
 ## Layout
 

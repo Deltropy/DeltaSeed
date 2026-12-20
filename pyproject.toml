@@ -1,6 +1,6 @@
 [project]
 name = "deltaseed"
-version = "0.1.0"
+version = "0.1.1"
 description = "DeltaSeed — 面向Agent的全栈SAAS平台低代码框架"
 readme = "README.md"
 requires-python = ">=3.11.5,<3.14"
