@@ -34,6 +34,7 @@ dev = [
 
 [project.scripts]
 deltaseed-api = "deltaseed.interfaces.api:main"
+deltaseed-doctor = "deltaseed.doctor:main"
 
 [build-system]
 requires = ["hatchling"]

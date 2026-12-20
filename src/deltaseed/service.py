@@ -16,6 +16,7 @@ from deltaseed import __version__
 from deltaseed.auth import RBACManager
 from deltaseed.config import DeltaSeedConfig, enforce_demo_config, load_config
 from deltaseed.engine.api_keys import (
+    API_SCOPES,
     generate_key,
     hash_key,
     key_can,
@@ -23,13 +24,18 @@ from deltaseed.engine.api_keys import (
     normalise_scopes,
     public_key_view,
 )
+from deltaseed.engine.audit import AuditLogService
 from deltaseed.engine.demo_mode import DemoRateLimiter
+from deltaseed.engine.entitlements import EntitlementService
+from deltaseed.engine.jobs import JobRunner
 from deltaseed.engine.usage import UsageRecorder
 from deltaseed.features.registry import FEATURES
 from deltaseed.security import SecretBox
 from deltaseed.storage.adapters import InMemoryEventBus, RedisEventBus
 from deltaseed.storage.cas import LocalCAS, create_cas
+from deltaseed.storage.collections import CollectionHandle, CollectionStore
 from deltaseed.storage.factory import create_storage
+from deltaseed.storage.migrations import SchemaMigration
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +46,7 @@ class DeltaSeedService:
     def __init__(self, cfg: DeltaSeedConfig | None = None) -> None:
         self.cfg = enforce_demo_config(cfg or load_config())
         self.storage = create_storage(self.cfg.storage)
+        self.collections = CollectionStore(self.storage)
         self.cas: LocalCAS = create_cas(self.cfg.storage)
         self.secret_box = SecretBox(key_path=self._resolve_master_key_path())
         self.rbac = RBACManager(
@@ -55,7 +62,39 @@ class DeltaSeedService:
             if self.cfg.storage.cache_backend == "redis"
             else InMemoryEventBus()
         )
+        self.audit = AuditLogService(self.collections)
+        self.entitlements = EntitlementService(self.collections)
+        self.jobs = JobRunner(self.collections, event_bus=self.event_bus)
         self._initialized = False
+        self.extra_permissions: dict[str, set[str]] = {}
+        self.extra_api_scopes: dict[str, str] = {}
+        self.allowed_blob_kinds: set[str] = set()
+        self.pending_migrations: list[SchemaMigration] = []
+
+    def register_feature_extensions(
+        self,
+        *,
+        permissions: dict[str, tuple[str, ...]] | None = None,
+        api_scopes: dict[str, str] | None = None,
+        blob_kinds: tuple[str, ...] | None = None,
+        migrations: tuple[SchemaMigration, ...] | None = None,
+    ) -> None:
+        """Register permissions, API scopes, blob kinds, and SQL migrations declared by a Feature."""
+        for role, perms in (permissions or {}).items():
+            self.extra_permissions.setdefault(role, set()).update(perms)
+        if api_scopes:
+            self.extra_api_scopes.update(api_scopes)
+        if blob_kinds:
+            self.allowed_blob_kinds.update(kind for kind in blob_kinds if kind)
+        if migrations:
+            existing_ids = {m.id for m in self.pending_migrations}
+            for mig in migrations:
+                if mig.id not in existing_ids:
+                    self.pending_migrations.append(mig)
+                    existing_ids.add(mig.id)
+
+    def available_api_scopes(self) -> dict[str, str]:
+        return {**API_SCOPES, **self.extra_api_scopes}
 
     def _resolve_master_key_path(self) -> Path:
         if self.cfg.storage.backend == "sqlite":
@@ -66,12 +105,19 @@ class DeltaSeedService:
         if self._initialized:
             return
         await self.storage.init()
+        if self.pending_migrations:
+            await self.storage.apply_migrations(self.pending_migrations)
         await self.rbac.backfill_home_workspaces()
         self._initialized = True
 
     async def stop(self) -> None:
+        await self.jobs.shutdown()
         await self.storage.close()
         self._initialized = False
+
+    def collection(self, name: str) -> CollectionHandle:
+        """Return a tenant-scoped document collection for a product module."""
+        return self.collections.collection(name)
 
     # --- API keys --------------------------------------------------------
     async def authenticate_api_key(self, token: str) -> dict[str, Any] | None:
@@ -93,7 +139,7 @@ class DeltaSeedService:
         self, *, name: str, scopes: list[str], tenant_id: str, created_by: str
     ) -> tuple[dict[str, Any], str]:
         """Create a key and return ``(public view, plaintext)``. Plaintext is never stored."""
-        clean = normalise_scopes(scopes)
+        clean = normalise_scopes(scopes, extra_scopes=self.extra_api_scopes)
         plaintext, digest, prefix = generate_key()
         record = await self.storage.create_api_key(
             key_id=uuid.uuid4().hex,
@@ -114,6 +160,7 @@ class DeltaSeedService:
         return {
             "status": "ok",
             "version": __version__,
+            "brand": {"name": self.cfg.brand.name},
             "initialized": self._initialized,
             "storage": self.cfg.storage.backend,
             "cache": self.cfg.storage.cache_backend,

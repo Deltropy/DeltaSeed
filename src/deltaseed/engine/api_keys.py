@@ -62,11 +62,14 @@ def looks_like_api_key(token: str) -> bool:
     )
 
 
-def normalise_scopes(scopes: list[str]) -> list[str]:
+def normalise_scopes(
+    scopes: list[str], *, extra_scopes: dict[str, str] | None = None
+) -> list[str]:
     cleaned = {s.strip() for s in scopes if s and s.strip()}
     if WILDCARD_SCOPE in cleaned:
         return [WILDCARD_SCOPE]
-    unknown = cleaned - ALL_SCOPES
+    allowed = ALL_SCOPES | (frozenset(extra_scopes) if extra_scopes else frozenset())
+    unknown = cleaned - allowed
     if unknown:
         raise ValueError(f"Unknown scope(s): {', '.join(sorted(unknown))}")
     if not cleaned:
@@ -79,12 +82,22 @@ def key_can(key: dict[str, Any], scope: str) -> bool:
     return scope in scopes or (WILDCARD_SCOPE in scopes and scope in LEGACY_WILDCARD_SCOPES)
 
 
-def account_allows_scope(user: dict[str, Any], scope: str) -> bool:
+def account_allows_scope(
+    user: dict[str, Any],
+    scope: str,
+    *,
+    extra_permissions: dict[str, set[str]] | None = None,
+    extra_scopes: dict[str, str] | None = None,
+) -> bool:
     permission = SCOPE_PERMISSIONS.get(scope)
+    if permission is None and extra_scopes and scope in extra_scopes:
+        permission = scope
     if permission is None:
         return False
     role = user["role"]
-    return has_permission(role, permission) and has_permission(user.get("effective_role") or role, permission)
+    return has_permission(role, permission, extra_permissions=extra_permissions) and has_permission(
+        user.get("effective_role") or role, permission, extra_permissions=extra_permissions
+    )
 
 
 def public_key_view(key: dict[str, Any]) -> dict[str, Any]:

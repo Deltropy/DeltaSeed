@@ -7,6 +7,11 @@ client that refuses external content still shows the message.
 from __future__ import annotations
 
 import html
+import os
+
+
+def _brand(brand_name: str | None = None) -> str:
+    return (brand_name or os.getenv("DELTASEED_BRAND_NAME", "")).strip() or "DeltaSeed"
 
 _FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 _MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
@@ -60,6 +65,7 @@ def _document(
     body: str,
     extra: str,
     footer: str,
+    brand_name: str | None = None,
 ) -> str:
     footer_html = f'<p style="{_FOOTER}">{_esc(footer)}</p>' if footer else ""
     rows = [
@@ -82,7 +88,7 @@ def _document(
             '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
             f'style="{_CARD_BOX}">'
         ),
-        f'<tr><td style="{_BRAND}">DeltaSeed</td></tr>',
+        f'<tr><td style="{_BRAND}">{_esc(_brand(brand_name))}</td></tr>',
         (
             '<tr><td style="padding:10px 20px 0;">'
             f'<span style="{_STATUS}">{_esc(status)}</span></td></tr>'
@@ -129,28 +135,35 @@ def _code_block(code: str) -> str:
     )
 
 
-def render_smtp_test_email(*, studio_url: str) -> tuple[str, str, str]:
-    subject = "DeltaSeed SMTP test"
-    message = "DeltaSeed delivered this test message using the SMTP settings you entered."
-    text = f"{message}\n\nOpen DeltaSeed Studio: {studio_url}\n"
+def render_smtp_test_email(
+    *, studio_url: str, brand_name: str | None = None
+) -> tuple[str, str, str]:
+    brand = _brand(brand_name)
+    subject = f"{brand} SMTP test"
+    message = f"{brand} delivered this test message using the SMTP settings you entered."
+    text = f"{message}\n\nOpen {brand}: {studio_url}\n"
     url = _esc(studio_url)
     html_body = _document(
         title=subject,
         status="Test message",
         heading="SMTP delivery works",
-        body=message,
-        extra=_button(url, "Open DeltaSeed Studio") + _link_note(url),
+        body=_esc(message),
+        extra=_button(url, f"Open {brand}") + _link_note(url),
         footer="You can return to Settings to save your SMTP configuration.",
+        brand_name=brand,
     )
     return subject, text, html_body
 
 
-def render_verification_email(*, username: str, verify_url: str) -> tuple[str, str, str]:
+def render_verification_email(
+    *, username: str, verify_url: str, brand_name: str | None = None
+) -> tuple[str, str, str]:
+    brand = _brand(brand_name)
     safe_name = username.strip() or "there"
-    subject = "Confirm your email for DeltaSeed"
+    subject = f"Confirm your email for {brand}"
     text = (
         f"Hi {safe_name},\n\n"
-        "Confirm your email address to finish creating your DeltaSeed account.\n\n"
+        f"Confirm your email address to finish creating your {brand} account.\n\n"
         f"{verify_url}\n\n"
         "This link expires in 24 hours. If you did not create an account, you can ignore this message.\n"
     )
@@ -165,19 +178,23 @@ def render_verification_email(*, username: str, verify_url: str) -> tuple[str, s
         ),
         extra=_button(url, "Verify email") + _link_note(url),
         footer=(
-            "You received this because someone used this address to register for DeltaSeed. "
+            f"You received this because someone used this address to register for {brand}. "
             "If that was not you, ignore this email."
         ),
+        brand_name=brand,
     )
     return subject, text, html_body
 
 
-def render_reset_email(*, username: str, code: str) -> tuple[str, str, str]:
+def render_reset_email(
+    *, username: str, code: str, brand_name: str | None = None
+) -> tuple[str, str, str]:
+    brand = _brand(brand_name)
     safe_name = username.strip() or "there"
-    subject = "Your DeltaSeed sign-in code"
+    subject = f"Your {brand} sign-in code"
     text = (
         f"Hi {safe_name},\n\n"
-        f"Your DeltaSeed code is {code}. It expires in 10 minutes.\n\n"
+        f"Your {brand} code is {code}. It expires in 10 minutes.\n\n"
         "If you did not ask to reset your password, you can ignore this message.\n"
     )
     html_body = _document(
@@ -194,12 +211,16 @@ def render_reset_email(*, username: str, code: str) -> tuple[str, str, str]:
             "Your password will stay the same.</td></tr>"
         ),
         footer="",
+        brand_name=brand,
     )
     return subject, text, html_body
 
 
-def render_invite_email(*, workspace: str, invite_url: str, role: str) -> tuple[str, str, str]:
-    subject = f"You are invited to {workspace} on DeltaSeed"
+def render_invite_email(
+    *, workspace: str, invite_url: str, role: str, brand_name: str | None = None
+) -> tuple[str, str, str]:
+    brand = _brand(brand_name)
+    subject = f"You are invited to {workspace} on {brand}"
     text = (
         f"You have been invited to the {workspace} workspace as {role}.\n\n"
         f"Accept the invitation:\n{invite_url}\n\n"
@@ -213,9 +234,10 @@ def render_invite_email(*, workspace: str, invite_url: str, role: str) -> tuple[
         body=(
             "A workspace administrator invited you to join as "
             f'<strong style="color:{_INK};">{_esc(role)}</strong>. '
-            "Accept to use the knowledge bases shared with that workspace."
+            "Accept to collaborate in that workspace."
         ),
         extra=_button(url, "Accept invitation") + _link_note(url),
         footer="This link expires in 7 days.",
+        brand_name=brand,
     )
     return subject, text, html_body
