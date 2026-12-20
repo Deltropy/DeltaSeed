@@ -12,6 +12,37 @@ grouped under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
 
 ### Added
 
+- Agent-oriented extension foundation (Phase 1):
+  - `AGENTS.md` and `ROADMAP.md` documenting architecture, invariants, extension
+    points and upcoming SaaS primitives.
+  - Tenant-scoped generic document collection store (`svc.collections` /
+    `svc.collection("<name>")`) backed by a `module_documents` table on both SQLite and
+    PostgreSQL (with Postgres RLS protection), so new product modules can persist
+    business entities without editing `StorageBackend`.
+  - Declarative `Feature` extensions (`permissions`, `api_scopes`, `blob_kinds`) wired
+    into RBAC, API keys and `/blobs/...` authorization, plus `access.require_plan(...)`
+    for workspace plan gating (HTTP 402).
+  - Centralized frontend brand config (`frontend/src/config/brand.ts`) and product
+    module registry (`frontend/src/modules/registry.ts`) wired into `App.tsx` and
+    `AppShell.tsx`.
+  - Full-stack module scaffolder (`scripts/scaffold_module.py` / `make scaffold NAME=<name>`).
+- Production SaaS business primitives & type sync (Phase 2 / Phase 3):
+  - Workspace audit log (`svc.audit` + `GET /api/v1/audit` / `/api/v1/tenants/{id}/audit`).
+  - Generic metered quotas & plan entitlements (`svc.entitlements` + `access.enforce_quota`,
+    returning structured HTTP 402 `quota_exceeded` details).
+  - Tenant-scoped async background job runner (`svc.jobs` + `GET/POST /api/v1/jobs`).
+  - Unified CAS blob upload endpoint (`POST /api/v1/blobs`) for module-declared `blob_kinds`.
+  - Per-IP sliding-window rate limiter (`access.enforce_public_rate_limit`) for public routes.
+  - OpenAPI -> TypeScript schema sync (`scripts/sync_api_types.py` / `make api-types`).
+  - Outbound webhooks module (`DELTASEED_WEBHOOKS_ENABLED=1`, `features/webhooks`) with
+    HMAC-SHA256 signing, encrypted secrets, SSRF guard, retries, and delivery logs.
+  - Idempotent relational SQL migration hook (`SchemaMigration` on `Feature.migrations`,
+    tracked in `schema_migrations` across SQLite and PostgreSQL with RLS support).
+  - White-label `BrandConfig` (`DELTASEED_BRAND_NAME` for API title, health, and email
+    templates) aligned with frontend `config/brand.ts` (`PageTitleManager`, `OverviewPage`).
+  - Readiness CLI (`deltaseed-doctor` / `make doctor` with `--json`) and a tested
+    reference SaaS blueprint (`examples/tickets_blueprint.py`).
+
 - Usage now exports all recorded days in the selected scope and period as CSV.
   Breakdowns expand beyond eight rows. Refresh keeps the selected filters and
   flags stale results if the request fails.
