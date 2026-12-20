@@ -23,18 +23,21 @@ Built by [DeltaRAG Studio](https://github.com/DeltaRAG-Studio).
 | --- | --- |
 | Accounts | Email + password, Passkey (WebAuthn), OAuth binding, email verification, password reset codes, session cookies with TTL |
 | Tenancy | Workspaces, membership roles (`admin`/`member`/`viewer`/`pending`), switching, invite links, join links, per-workspace policy |
-| Platform | First-admin bootstrap, admin user CRUD, access moderation, signup/session policy, admin token |
-| API keys | Scoped `ds_…` keys, SHA-256 digest storage, per-workspace revocation, last-used tracking |
+| Platform | First-admin bootstrap, admin user CRUD, access moderation, signup/session policy, admin token, white-label `BrandConfig` |
+| API keys | Scoped `ds_…` keys, SHA-256 digest storage, per-workspace revocation, last-used tracking, module-declared scopes |
+| SaaS primitives | Tenant-scoped document collection store (`svc.collection`), module SQL migrations (`SchemaMigration`), workspace audit log (`svc.audit`), metered plan quotas (`svc.entitlements`), async background jobs (`svc.jobs`), public route rate limiter |
 | Usage | Token usage events recorded per tenant/user/source/model, aggregated summary API |
-| Files | Content-addressed blob store (local disk or S3-compatible), per-resource ACLs |
+| Files | Content-addressed blob store (local disk or S3-compatible), unified upload (`POST /api/v1/blobs`), per-resource ACLs |
 | Storage | SQLite by default; PostgreSQL with optional row-level security for production |
-| Ops | Health/infrastructure endpoints, demo-mode guards, rate limiting, SSRF guard |
+| Ops | Health/infrastructure endpoints, readiness CLI (`deltaseed-doctor`), demo-mode guards, rate limiting, SSRF guard |
 
 **Frontend (React 19 + Vite + Tailwind 4)**
 
 Landing and sign-in, multi-step registration, legal pages, overview, member
-directory, usage dashboard with daily CSV export, workspace settings with API key management, seven UI
-locales, light/dark themes, installable PWA shell.
+directory, usage dashboard with daily CSV export, workspace settings with API key management,
+centralized brand config (`src/config/brand.ts`), pluggable product module registry
+(`src/modules/registry.ts`), OpenAPI-synced TypeScript types, seven UI locales, light/dark
+themes, installable PWA shell.
 Settings → About shows the frontend version, enabled server modules, licence and changelog. When supported, you can install the app there.
 
 ## Optional modules
@@ -49,9 +52,13 @@ not enabled is never mounted, so the route genuinely returns 404.
 | `sso` | `DELTASEED_SSO_ENABLED=1` | Enterprise SSO: one OIDC provider per workspace, administrator configuration with test-before-enable, invitation-bound first sign-in, explicit account linking, and a session scoped to that workspace. | 
 | `ai` | `DELTASEED_AI_ENABLED=1` | Conversation storage, an OpenAI-compatible `/api/v1/chat/completions` (streaming and not), usage metering. Ships disabled. |
 | `billing` | `DELTASEED_BILLING_ENABLED=1` | Stripe Checkout and the hosted Billing Portal per workspace, with a signed webhook as the only writer of a paid plan. Needs both Stripe keys. |
+| `webhooks` | `DELTASEED_WEBHOOKS_ENABLED=1` | Workspace-managed outbound webhooks with HMAC-SHA256 signing, encrypted secrets, SSRF guard, retries and delivery logs. |
 
-Adding your own takes three steps — create `features/<name>/router.py`, add a config flag,
-register a `Feature` entry — and needs no change to the router table. See
+Adding your own takes one command (`make scaffold NAME=<name>`) or three steps — create
+`features/<name>/router.py`, declare optional `permissions` / `api_scopes` / `blob_kinds` /
+`migrations` on a `Feature` entry, and register a frontend `ProductModule` in
+`frontend/src/modules/registry.ts`. See [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md),
+[`examples/tickets_blueprint.py`](examples/tickets_blueprint.py) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
@@ -135,6 +142,9 @@ docker compose --profile postgres up --build
 ```bash
 make install          # uv sync + pnpm install, both from lockfiles
 make dev              # API with reload + Vite dev server
+make scaffold NAME=tickets  # scaffold a full-stack tenant-isolated product module
+make api-types        # export FastAPI OpenAPI schemas to frontend/src/api/openapi.generated.ts
+make doctor           # check environment, storage, features and frontend dist (--json supported)
 make smoke            # exactly what CI runs: ruff, pytest, typecheck, tests, build, compose
 make release-check    # assert the tree is ready to tag
 ```
@@ -182,26 +192,37 @@ The full list lives in [`.env.example`](.env.example). The important ones:
 | `DELTASEED_STRIPE_WEBHOOK_SECRET` | — | Signing secret for `POST /api/v1/billing/webhook` |
 | `DELTASEED_STRIPE_PRICES` | — | `team=price_123,enterprise=price_456` — plan to Stripe price |
 | `DELTASEED_BILLING_FREE_PLAN` | `personal` | Plan a workspace falls back to when a subscription ends |
+| `DELTASEED_WEBHOOKS_ENABLED` | `false` | Turns on workspace-managed outbound webhooks |
+| `DELTASEED_WEBHOOKS_ALLOW_LOCAL` | `false` | Allow local/private webhook targets (off by default for SSRF safety) |
+| `DELTASEED_BRAND_NAME` | `DeltaSeed` | White-label product name for API title, health output and emails |
 
 ## Layout
 
 ```
+AGENTS.md                 Agent operating manual: architecture map, extension rules, invariants
+ROADMAP.md                Multi-phase roadmap for the Agent-first SaaS framework
+examples/                 Tested reference SaaS blueprints (e.g. tickets_blueprint.py)
 .github/workflows/        ci.yml (lint/tests/build/smoke), release.yml (tag -> image + release)
 deploy/                    nginx reverse proxy, systemd units, deployment notes
-scripts/                   dev.sh (hot reload), smoke.sh (local CI)
+scripts/                   dev.sh, smoke.sh, scaffold_module.py, sync_api_types.py
 src/deltaseed/
   auth.py                 RBAC manager: users, sessions, workspaces, invitations, passkeys
   identity.py             identity provider configuration (OAuth, SMTP, SSO)
   service.py              application facade wired into every router
-  features/               optional modules + registry (see "Optional modules")
+  doctor.py               deployment & developer readiness CLI (deltaseed-doctor)
+  engine/                 api_keys, audit, entitlements, jobs, usage, demo_mode
+  features/               optional modules + registry (identity, sso, ai, billing, webhooks)
   config.py               settings models + environment overrides
   home_workspace.py       creates the workspace owned by a new account
-  storage/                SQLite + PostgreSQL backends, CAS, event bus, tenant context
+  storage/                SQLite + PostgreSQL backends, collections, migrations, CAS, event bus
   interfaces/
     api.py                FastAPI app, router registration, SPA hosting
-    deps.py               authentication → tenant resolution for every request
-    routers/              auth, team, api keys, usage, settings, system, blobs
+    deps.py               authentication → tenant resolution, plan/quota gating, public rate limit
+    routers/              auth, team, api keys, usage, audit, jobs, settings, system, blobs
 frontend/src/
+  config/brand.ts         centralized brand name, logo, home route and repo URL
+  modules/registry.ts     ProductModule registry (routes, navItems, titles, ⌘K commands)
+  api/openapi.generated.ts  OpenAPI-synced TypeScript paths and schemas
   App.tsx                 routing
   components/layout       application shell
   pages/                  landing, overview, people, usage, settings

@@ -10,6 +10,8 @@ grouped under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
 ### Added
 
 - Agent-oriented extension foundation (Phase 1):
@@ -177,9 +179,11 @@ grouped under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
   that customer can no longer be attributed to a workspace that no longer exists.
 - `components/layout/AppShell.tsx` is now only the DeltaSeed wiring (stores → props);
   the layout itself lives in the shell kit and is reused unchanged by future projects.
-- `GET /blobs/...` authorizes avatar ACLs only. Rows left behind by a retrieval product
-  (document chunks, editor images, chat attachments) now answer 404 instead of reaching a
-  storage method this template does not have.
+- `GET /blobs/...` authorizes built-in avatar ACLs plus any `resource_kind` explicitly
+  declared by a mounted `Feature` via `blob_kinds`; undeclared or legacy retrieval rows
+  still answer 404.
+- Updated frontend dependencies (`@radix-ui/react-dropdown-menu` 2.2.4, `lucide-react`
+  1.89.0, `@tanstack/react-query` 5.108.7).
 - A workspace view no longer reports `collection_count`; the field was a leftover from
   the retrieval stack and the workspace directory shows members only.
 - Settings now lives under `/settings/:tab`; `/settings` redirects to `/settings/profile`.
@@ -196,6 +200,8 @@ grouped under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
 
 ### Removed
 
+- Unused legacy files left over from upstream extraction (`src/security.py` duplicate and
+  `src/deltaseed/engine/benchmark_research_catalog.json`).
 - Unused translations for retired screens across all seven locales and the unused
   document diff badge, reducing the initial JavaScript download.
 
