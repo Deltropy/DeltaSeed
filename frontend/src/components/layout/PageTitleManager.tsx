@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { isValidSettingsTab, type SettingsTabSlug } from "@/components/settings/settingsAccess";
-import { useI18n, type MessageKey } from "@/i18n";
+import { BRAND } from "@/config/brand";
+import { useI18n, type Locale, type MessageKey } from "@/i18n";
+import { PRODUCT_MODULES, resolveModuleTitle } from "@/modules/registry";
 
 const ROUTE_TITLES: Array<[RegExp, MessageKey]> = [
   [/^\/overview/, "nav.overview"],
@@ -29,9 +31,12 @@ const SETTINGS_TABS: Record<SettingsTabSlug, MessageKey> = {
 export function formatDocumentTitle(
   pathname: string,
   t: (key: MessageKey) => string,
+  locale: Locale = "en",
 ): string {
+  const moduleTitle = resolveModuleTitle(PRODUCT_MODULES, pathname, locale);
+  if (moduleTitle) return `${moduleTitle} · ${BRAND.name}`;
   const key = resolveTitleKey(pathname);
-  return key ? `${t(key)} · DeltaSeed Studio` : "DeltaSeed Studio";
+  return key ? `${t(key)} · ${BRAND.name}` : BRAND.name;
 }
 
 function resolveTitleKey(pathname: string): MessageKey | null {
@@ -50,11 +55,11 @@ function resolveTitleKey(pathname: string): MessageKey | null {
  */
 export function PageTitleManager() {
   const { pathname } = useLocation();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   useEffect(() => {
-    document.title = formatDocumentTitle(pathname, t);
-  }, [pathname, t]);
+    document.title = formatDocumentTitle(pathname, t, locale);
+  }, [pathname, t, locale]);
 
   return null;
 }

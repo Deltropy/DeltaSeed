@@ -1,3 +1,4 @@
+import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
 
 interface BrandLogoProps {
@@ -6,13 +7,12 @@ interface BrandLogoProps {
 }
 
 /**
- * Official DeltaSeed brand emblem (`/deltaseed-logo.png`): a delta triangle
- * with an emerald sprout growing from a seed on a light rounded tile.
+ * Product brand emblem, sourced from `BRAND` in `@/config/brand`.
  */
-export function BrandLogo({ className, alt = "DeltaSeed" }: BrandLogoProps) {
+export function BrandLogo({ className, alt = BRAND.name }: BrandLogoProps) {
   return (
     <img
-      src="/deltaseed-logo.png"
+      src={BRAND.logoSrc}
       alt={alt}
       draggable={false}
       className={cn("select-none object-contain", className)}

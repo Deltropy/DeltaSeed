@@ -3,6 +3,7 @@ import { ArrowRight, Building2, KeyRound, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/client";
 import { Badge, Button, Card } from "@/components/ui/primitives";
+import { BRAND } from "@/config/brand";
 import { useI18n } from "@/i18n";
 import { localize } from "@/lib/copy";
 import { useAuthStore } from "@/stores/authStore";
@@ -36,8 +37,8 @@ export function OverviewPage() {
         <p className="mt-0.5 text-xs text-fg-muted">
           {localize(
             locale,
-            "这是 DeltaSeed 的起点：账号、工作区、成员、API 密钥与用量都已就绪。",
-            "This is the DeltaSeed starting point: accounts, workspaces, members, API keys and usage are wired up.",
+            `这是 ${BRAND.name} 的起点：账号、工作区、成员、API 密钥与用量都已就绪。`,
+            `This is the ${BRAND.name} starting point: accounts, workspaces, members, API keys and usage are wired up.`,
           )}
         </p>
       </div>

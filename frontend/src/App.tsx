@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/primitives";
 import { AuthBootSkeleton } from "@/components/ui/Skeleton";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { applyLocaleToDom, useI18n } from "@/i18n";
+import { PRODUCT_MODULES } from "@/modules/registry";
 import { ErrorPage } from "@/pages/ErrorPage";
 import { useAuthStore } from "@/stores/authStore";
 import { applyThemeToDom, useWorkspaceStore } from "@/stores/workspaceStore";
@@ -173,6 +174,12 @@ export function App() {
                 }
               >
                 <Route path="/overview" element={<OverviewPage />} />
+                {PRODUCT_MODULES.flatMap((mod) =>
+                  mod.routes.map((route) => {
+                    const Page = route.component;
+                    return <Route key={`${mod.id}:${route.path}`} path={route.path} element={<Page />} />;
+                  }),
+                )}
                 <Route path="/people" element={<PeoplePage />} />
                 <Route path="/usage" element={<UsagePage />} />
                 <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
