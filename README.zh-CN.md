@@ -2,10 +2,6 @@
   <img src="docs/deltaseed-cover.jpg" alt="DeltaSeed — 面向 Agent 的全栈 SaaS 平台低代码框架" width="100%" />
 </p>
 
-<p align="center">
-  <img src="frontend/public/deltaseed-logo.png" alt="DeltaSeed logo" width="84" height="84" />
-</p>
-
 <h1 align="center">DeltaSeed</h1>
 
 <p align="center">

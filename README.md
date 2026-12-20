@@ -2,10 +2,6 @@
   <img src="docs/deltaseed-cover.jpg" alt="DeltaSeed — Agent-oriented full-stack low-code framework for SaaS platforms" width="100%" />
 </p>
 
-<p align="center">
-  <img src="frontend/public/deltaseed-logo.png" alt="DeltaSeed logo" width="84" height="84" />
-</p>
-
 <h1 align="center">DeltaSeed</h1>
 
 <p align="center">
