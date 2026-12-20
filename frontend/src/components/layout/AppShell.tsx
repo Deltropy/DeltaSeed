@@ -15,13 +15,20 @@ import {
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { ConfirmDialog } from "@/components/ui/primitives";
+import { BRAND } from "@/config/brand";
 import { LOCALE_META, SUPPORTED_LOCALES, useI18n } from "@/i18n";
 import { localize } from "@/lib/copy";
+import {
+  collectModuleCommands,
+  collectModuleNavItems,
+  PRODUCT_MODULES,
+  resolveModuleTitle,
+} from "@/modules/registry";
 import { useAuthStore } from "@/stores/authStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-const PRODUCT_NAME = "DeltaSeed";
-const HOME_ROUTE = "/overview";
+const PRODUCT_NAME = BRAND.name;
+const HOME_ROUTE = BRAND.homeRoute;
 
 /**
  * DeltaSeed wiring for the shell kit: it turns the auth and workspace stores into the
@@ -47,6 +54,15 @@ export function AppShell() {
   const setTheme = useWorkspaceStore((s) => s.setTheme);
   const [signOutOpen, setSignOutOpen] = useState(false);
 
+  const moduleCtx = useMemo(
+    () => ({
+      locale,
+      role: currentUser?.effective_role ?? currentUser?.role ?? "viewer",
+      navigate: (to: string) => navigate(to),
+    }),
+    [locale, currentUser?.effective_role, currentUser?.role, navigate],
+  );
+
   const navItems: ShellNavItem[] = useMemo(
     () => [
       {
@@ -56,6 +72,7 @@ export function AppShell() {
         icon: Activity,
         exact: true,
       },
+      ...collectModuleNavItems(PRODUCT_MODULES, moduleCtx),
       {
         to: "/people",
         label: t("nav.people"),
@@ -72,7 +89,7 @@ export function AppShell() {
         icon: Settings2,
       },
     ],
-    [t, currentUser?.people_enabled],
+    [t, currentUser?.people_enabled, moduleCtx],
   );
 
   const labels: Partial<ShellLabels> = useMemo(
@@ -124,11 +141,13 @@ export function AppShell() {
   const title = useMemo(() => {
     const path = location.pathname;
     if (path === "/" || path.startsWith("/overview")) return t("page.overview");
+    const moduleTitle = resolveModuleTitle(PRODUCT_MODULES, path, locale);
+    if (moduleTitle) return moduleTitle;
     if (path.startsWith("/people")) return t("page.people");
     if (path.startsWith("/usage")) return t("page.usage");
     if (path.startsWith("/settings")) return t("page.settings");
     return PRODUCT_NAME;
-  }, [location.pathname, t]);
+  }, [location.pathname, locale, t]);
 
   const userMenuItems: ShellMenuItem[] = useMemo(
     () => [
@@ -193,8 +212,9 @@ export function AppShell() {
       })),
     ];
 
-    return [...navigation, ...appearance];
-  }, [navItems, t, navigate, setTheme, setLocale]);
+    const moduleCommands = collectModuleCommands(PRODUCT_MODULES, moduleCtx);
+    return [...navigation, ...moduleCommands, ...appearance];
+  }, [navItems, moduleCtx, t, navigate, setTheme, setLocale]);
 
   const switchWorkspace = (tenantId: string) => {
     void (async () => {
@@ -276,7 +296,7 @@ export function AppShell() {
         commands={commands}
         theme={theme}
         onThemeChange={setTheme}
-        storageKey="deltaseed-sidebar-collapsed"
+        storageKey={`${BRAND.storagePrefix}-sidebar-collapsed`}
       />
 
       <ConfirmDialog
