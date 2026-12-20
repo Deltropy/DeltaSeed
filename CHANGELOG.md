@@ -10,6 +10,73 @@ grouped under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
+Agent-oriented extension foundation, production SaaS business primitives, outbound webhooks,
+and developer/agent tooling.
+
+### Added
+
+- **Agent operating manual (`AGENTS.md`)** and updated **`ROADMAP.md`** documenting the
+  repository architecture, extension contracts, multi-tenant invariants, and verification
+  commands.
+- **Tenant-scoped generic document collection store (`svc.collections` / `svc.collection("<name>")`)**
+  backed by a `module_documents` table in both SQLite and PostgreSQL (with PostgreSQL RLS
+  protection), supporting `create`, `put`, `get`, `patch`, `list`, `count`, and `delete`
+  so product modules can persist business entities without modifying `StorageBackend`.
+- **Idempotent relational SQL migration hook (`SchemaMigration`)** on `Feature.migrations`,
+  tracked in `schema_migrations` across SQLite and PostgreSQL and automatically applying
+  PostgreSQL RLS policies for declared `rls_tables` on startup.
+- **Declarative `Feature` extensions**: modules can declare custom RBAC `permissions`,
+  `api_scopes`, and authorized `blob_kinds` on their `Feature` entry, plus
+  `create_app(..., extra_features=...)` for per-instance mounting.
+- **Workspace plan gating (`access.require_plan`)** and **generic metered quotas & plan
+  entitlements (`svc.entitlements` / `access.enforce_quota`)** for enforcing per-plan
+  monthly/daily limits on any business metric with structured `HTTP 402`
+  (`code: "quota_exceeded"`) responses.
+- **Workspace audit log (`svc.audit`)** with administrator-only read endpoints
+  (`GET /api/v1/audit` and `GET /api/v1/tenants/{workspace_id}/audit`) supporting action and
+  resource filtering.
+- **Tenant-scoped async background job runner (`svc.jobs`)** with progress reporting,
+  event-bus notifications, graceful shutdown, and REST endpoints (`GET /api/v1/jobs`,
+  `GET /api/v1/jobs/{job_id}`, `POST /api/v1/jobs/{job_id}/cancel`).
+- **Unified CAS blob upload endpoint (`POST /api/v1/blobs`)** with 20 MiB size cap,
+  extension sanitization, SHA-256 deduplication, and automatic tenant ACL registration for
+  module-declared `blob_kinds`.
+- **Public route per-IP rate limiter (`access.enforce_public_rate_limit`)** returning
+  `HTTP 429` for unauthenticated public tenant resources.
+- **Outbound webhooks module (`DELTASEED_WEBHOOKS_ENABLED=1`, `features/webhooks`)**:
+  workspace-managed webhook endpoints (`GET/POST/DELETE /api/v1/webhooks`,
+  `POST /{id}/test`, `GET /deliveries`) with HMAC-SHA256 payload signing, `SecretBox`
+  encryption at rest, SSRF URL validation, retries, delivery logs, and a shared
+  `dispatch_event(...)` helper.
+- **White-label branding parity**: backend `BrandConfig` (`DELTASEED_BRAND_NAME`, API
+  title, `/api/v1/system/health`, and SMTP email templates) paired with frontend
+  `frontend/src/config/brand.ts` (`AppShell`, `PageTitleManager`, `OverviewPage`,
+  `BrandLogo`, `AboutTab`).
+- **Frontend product module registry (`frontend/src/modules/registry.ts`)** wired into
+  `App.tsx`, `AppShell.tsx`, and `PageTitleManager.tsx` so new SaaS modules register
+  routes, navigation items, page titles, and ⌘K commands in one place.
+- **Agent & developer tooling**: full-stack module scaffolder
+  (`scripts/scaffold_module.py` / `make scaffold NAME=<name>`), OpenAPI → TypeScript
+  schema sync (`scripts/sync_api_types.py` / `make api-types` →
+  `frontend/src/api/openapi.generated.ts`), readiness CLI (`deltaseed-doctor` /
+  `make doctor` with `--json`), and a tested end-to-end reference SaaS blueprint
+  (`examples/tickets_blueprint.py`).
+
+### Changed
+
+- `GET /blobs/...` now authorizes built-in `avatar` ACLs plus any `resource_kind`
+  explicitly declared by a mounted `Feature` via `blob_kinds`; undeclared kinds continue
+  to answer 404.
+- Replaced leftover retrieval-era wording ("knowledge bases") in workspace invitation
+  emails with generic collaboration copy.
+
+### Removed
+
+- Unused legacy files left over from upstream extraction (`src/security.py` duplicate and
+  `src/deltaseed/engine/benchmark_research_catalog.json`).
+
 ## [0.1.0] - 2026-12-17
 
 First public extraction. The project starts from DeltaRAG Studio's account, tenancy and
