@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 from deltaseed.config import validate_postgres_rls_role
 from deltaseed.storage.base import StorageBackend
+from deltaseed.storage.migrations import SchemaMigration
 from deltaseed.storage.tenant_context import current_tenant_context
 
 POSTGRES_SCHEMA = """
@@ -99,6 +101,24 @@ CREATE TABLE IF NOT EXISTS conversation_shares (
     created_by      TEXT NOT NULL DEFAULT '',
     created_at      TIMESTAMPTZ NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS module_documents (
+    tenant_id       TEXT NOT NULL DEFAULT 'default',
+    collection      TEXT NOT NULL,
+    doc_id          TEXT NOT NULL,
+    owner_user_id   TEXT NOT NULL DEFAULT '',
+    data_json       JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at      TIMESTAMPTZ NOT NULL,
+    updated_at      TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (tenant_id, collection, doc_id)
+);
+CREATE INDEX IF NOT EXISTS idx_module_docs_tenant_col
+    ON module_documents(tenant_id, collection, updated_at);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    id          TEXT PRIMARY KEY,
+    applied_at  TIMESTAMPTZ NOT NULL
+);
 """
 
 # Tables that carry a tenant_id column and therefore can be protected by RLS.
@@ -108,6 +128,7 @@ RLS_TABLES = (
     "blob_acl",
     "chat_conversations",
     "conversation_shares",
+    "module_documents",
 )
 
 
@@ -703,3 +724,146 @@ class PostgresStorage(StorageBackend):
                 "DELETE FROM conversation_shares WHERE conversation_id = %s", (conversation_id,)
             )
             return cur.rowcount > 0
+
+    # --- tenant-scoped module documents ---------------------------------
+    @staticmethod
+    def _module_doc(row: dict[str, Any]) -> dict[str, Any]:
+        raw = row.get("data_json")
+        data = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        return {
+            "tenant_id": row["tenant_id"],
+            "collection": row["collection"],
+            "doc_id": row["doc_id"],
+            "owner_user_id": row["owner_user_id"],
+            "data": data,
+            "created_at": _as_dt(row["created_at"]).isoformat(),
+            "updated_at": _as_dt(row["updated_at"]).isoformat(),
+        }
+
+    async def put_module_document(
+        self,
+        *,
+        collection: str,
+        doc_id: str,
+        tenant_id: str,
+        data: dict[str, Any],
+        owner_user_id: str = "",
+    ) -> dict[str, Any]:
+        now = _now()
+        payload = json.dumps(data, ensure_ascii=False)
+        async with self.acquire() as conn:
+            cur = await conn.execute(
+                "INSERT INTO module_documents(tenant_id, collection, doc_id, owner_user_id, "
+                "data_json, created_at, updated_at) VALUES(%s,%s,%s,%s,%s::jsonb,%s,%s) "
+                "ON CONFLICT(tenant_id, collection, doc_id) DO UPDATE SET "
+                "data_json = excluded.data_json, "
+                "owner_user_id = CASE WHEN excluded.owner_user_id <> '' THEN excluded.owner_user_id "
+                "ELSE module_documents.owner_user_id END, "
+                "updated_at = excluded.updated_at "
+                "RETURNING tenant_id, collection, doc_id, owner_user_id, data_json, "
+                "created_at, updated_at",
+                (tenant_id, collection, doc_id, owner_user_id, payload, now, now),
+            )
+            row = await cur.fetchone()
+        assert row is not None
+        return self._module_doc(row)
+
+    async def get_module_document(
+        self, *, collection: str, doc_id: str, tenant_id: str
+    ) -> dict[str, Any] | None:
+        async with self.acquire() as conn:
+            cur = await conn.execute(
+                "SELECT tenant_id, collection, doc_id, owner_user_id, data_json, created_at, "
+                "updated_at FROM module_documents "
+                "WHERE tenant_id = %s AND collection = %s AND doc_id = %s",
+                (tenant_id, collection, doc_id),
+            )
+            row = await cur.fetchone()
+        return self._module_doc(row) if row is not None else None
+
+    async def list_module_documents(
+        self,
+        *,
+        collection: str,
+        tenant_id: str,
+        limit: int = 50,
+        offset: int = 0,
+        owner_user_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses = ["tenant_id = %s", "collection = %s"]
+        params: list[Any] = [tenant_id, collection]
+        if owner_user_id is not None:
+            clauses.append("owner_user_id = %s")
+            params.append(owner_user_id)
+        params.extend([max(1, int(limit)), max(0, int(offset))])
+        async with self.acquire() as conn:
+            cur = await conn.execute(
+                f"SELECT tenant_id, collection, doc_id, owner_user_id, data_json, created_at, "
+                f"updated_at FROM module_documents WHERE {' AND '.join(clauses)} "
+                f"ORDER BY updated_at DESC, doc_id ASC LIMIT %s OFFSET %s",
+                tuple(params),
+            )
+            rows = await cur.fetchall()
+        return [self._module_doc(row) for row in rows]
+
+    async def count_module_documents(
+        self,
+        *,
+        collection: str,
+        tenant_id: str,
+        owner_user_id: str | None = None,
+    ) -> int:
+        clauses = ["tenant_id = %s", "collection = %s"]
+        params: list[Any] = [tenant_id, collection]
+        if owner_user_id is not None:
+            clauses.append("owner_user_id = %s")
+            params.append(owner_user_id)
+        async with self.acquire() as conn:
+            cur = await conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM module_documents WHERE {' AND '.join(clauses)}",
+                tuple(params),
+            )
+            row = await cur.fetchone()
+        return int(row["cnt"]) if row is not None else 0
+
+    async def delete_module_document(
+        self, *, collection: str, doc_id: str, tenant_id: str
+    ) -> bool:
+        async with self.acquire() as conn:
+            cur = await conn.execute(
+                "DELETE FROM module_documents WHERE tenant_id = %s AND collection = %s "
+                "AND doc_id = %s",
+                (tenant_id, collection, doc_id),
+            )
+            return cur.rowcount > 0
+
+    async def apply_migrations(self, migrations: Iterable[SchemaMigration]) -> list[str]:
+        applied: list[str] = []
+        async with self.pool.connection() as conn:
+            for mig in migrations:
+                cur = await conn.execute(
+                    "SELECT 1 FROM schema_migrations WHERE id = %s", (mig.id,)
+                )
+                if await cur.fetchone() is not None:
+                    continue
+                if mig.postgres_sql.strip():
+                    await conn.execute(mig.postgres_sql)
+                if self.rls_enabled and mig.rls_tables:
+                    for table in mig.rls_tables:
+                        await conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+                        await conn.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+                        await conn.execute(
+                            f"DROP POLICY IF EXISTS tenant_isolation_{table} ON {table}"
+                        )
+                        await conn.execute(
+                            f"CREATE POLICY tenant_isolation_{table} ON {table} "
+                            "USING (current_setting('app.rls_bypass', true) = 'on' "
+                            "OR tenant_id = current_setting('app.current_tenant', true))"
+                        )
+                await conn.execute(
+                    "INSERT INTO schema_migrations(id, applied_at) VALUES(%s, %s)",
+                    (mig.id, _now()),
+                )
+                await conn.commit()
+                applied.append(mig.id)
+        return applied
