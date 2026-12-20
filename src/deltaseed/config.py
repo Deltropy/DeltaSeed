@@ -216,6 +216,23 @@ class DemoConfig(BaseModel):
     rate_limit_rpm: int = 60
 
 
+class WebhooksConfig(BaseModel):
+    """Outbound webhooks, off per deployment and managed per workspace."""
+
+    enabled: bool = False
+    allow_local_targets: bool = False
+    timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    max_attempts: int = Field(default=2, ge=1, le=5)
+
+
+class BrandConfig(BaseModel):
+    """Product brand metadata used in API docs, emails, and health output."""
+
+    name: str = "DeltaSeed"
+    support_email: str = ""
+    public_url: str = ""
+
+
 class UIConfig(BaseModel):
     """Presentation switches that are safe to expose to the client."""
 
@@ -231,6 +248,8 @@ class DeltaSeedConfig(BaseModel):
     sso: SsoConfig = Field(default_factory=SsoConfig)
     identity: IdentityConfig = Field(default_factory=IdentityConfig)
     billing: BillingConfig = Field(default_factory=BillingConfig)
+    webhooks: WebhooksConfig = Field(default_factory=WebhooksConfig)
+    brand: BrandConfig = Field(default_factory=BrandConfig)
     demo: DemoConfig = Field(default_factory=DemoConfig)
 
 
@@ -247,6 +266,7 @@ def enforce_demo_config(cfg: DeltaSeedConfig) -> DeltaSeedConfig:
     cfg.auth.default_signup_role = "viewer"
     cfg.sso.enabled = False
     cfg.billing.enabled = False
+    cfg.webhooks.enabled = False
     return cfg
 
 
@@ -334,6 +354,20 @@ def _apply_env_overrides(cfg: DeltaSeedConfig) -> DeltaSeedConfig:
         cfg.billing = BillingConfig.model_validate(
             cfg.billing.model_dump() | {"price_ids": prices}
         )
+
+    # Optional outbound webhooks module.
+    if (v := os.getenv("DELTASEED_WEBHOOKS_ENABLED")) is not None and v.strip() != "":
+        cfg.webhooks.enabled = _env_truthy(v)
+    if (v := os.getenv("DELTASEED_WEBHOOKS_ALLOW_LOCAL")) is not None and v.strip() != "":
+        cfg.webhooks.allow_local_targets = _env_truthy(v)
+
+    # White-label brand overrides.
+    if v := os.getenv("DELTASEED_BRAND_NAME"):
+        cfg.brand.name = v.strip()
+    if v := os.getenv("DELTASEED_BRAND_SUPPORT_EMAIL"):
+        cfg.brand.support_email = v.strip()
+    if v := os.getenv("DELTASEED_BRAND_PUBLIC_URL"):
+        cfg.brand.public_url = v.strip().rstrip("/")
 
     if (v := os.getenv("DELTASEED_DEMO_MODE")) is not None and v.strip() != "":
         cfg.demo.enabled = _env_truthy(v)

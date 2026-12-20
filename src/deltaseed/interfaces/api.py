@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -13,11 +14,21 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from deltaseed import __version__
 from deltaseed.config import DeltaSeedConfig, load_config
-from deltaseed.features import mount_features
+from deltaseed.features import Feature, mount_features
 from deltaseed.interfaces.container_startup import configure_container_startup
 from deltaseed.interfaces.deps import RequestAccess
 from deltaseed.interfaces.request_tenant import RequestTenantMiddleware
-from deltaseed.interfaces.routers import api_keys, auth, blobs, settings, system, team, usage
+from deltaseed.interfaces.routers import (
+    api_keys,
+    audit,
+    auth,
+    blobs,
+    jobs,
+    settings,
+    system,
+    team,
+    usage,
+)
 from deltaseed.service import DeltaSeedService
 
 
@@ -37,7 +48,10 @@ def resolve_frontend_dist() -> Path | None:
 
 
 def create_app(
-    service: DeltaSeedService | None = None, *, config: DeltaSeedConfig | None = None
+    service: DeltaSeedService | None = None,
+    *,
+    config: DeltaSeedConfig | None = None,
+    extra_features: Iterable[Feature] = (),
 ) -> FastAPI:
     svc = service if service is not None else DeltaSeedService(config)
 
@@ -50,7 +64,7 @@ def create_app(
             await svc.stop()
 
     app = FastAPI(
-        title="DeltaSeed API",
+        title=f"{svc.cfg.brand.name} API",
         version=__version__,
         description="Agent-oriented full-stack low-code framework for SaaS platforms: accounts, workspaces, API keys and usage.",
         lifespan=lifespan,
@@ -74,10 +88,12 @@ def create_app(
     app.include_router(api_keys.create_router(svc, access))
     app.include_router(usage.create_router(svc, access))
     app.include_router(blobs.create_router(svc, access))
+    app.include_router(audit.create_router(svc, access))
+    app.include_router(jobs.create_router(svc, access))
 
-    # Optional product modules (AI chat today; SSO, billing, ... later) advertise
-    # themselves through the feature registry, so enabling one is a config change.
-    app.state.features = mount_features(app, svc, access)
+    # Optional and product-specific modules advertise themselves through the feature
+    # registry, so enabling or attaching one needs no edits to the core router table.
+    app.state.features = mount_features(app, svc, access, extra_features=extra_features)
 
     dist_dir = resolve_frontend_dist()
     if svc.cfg.server.serve_frontend_dist and dist_dir is not None:

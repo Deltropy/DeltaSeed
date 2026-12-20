@@ -8,7 +8,6 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from deltaseed.engine.api_keys import (
-    API_SCOPES,
     LEGACY_WILDCARD_SCOPES,
     WILDCARD_SCOPE,
     account_allows_scope,
@@ -40,10 +39,17 @@ def create_router(svc: DeltaSeedService, access: RequestAccess) -> APIRouter:
     @router.get("/api/v1/workspaces/{workspace_id}/api-keys/scopes")
     async def list_scopes(request: Request, workspace_id: str | None = None) -> list[dict[str, Any]]:
         tenant_id, user = await workspace_user(request, workspace_id)
+        available = svc.available_api_scopes()
         return [
             {"scope": scope, "description": description}
-            for scope, description in API_SCOPES.items()
-            if account_allows_scope(user, scope) and not await tool_scope_denied(svc, tenant_id, scope)
+            for scope, description in available.items()
+            if account_allows_scope(
+                user,
+                scope,
+                extra_permissions=svc.extra_permissions,
+                extra_scopes=svc.extra_api_scopes,
+            )
+            and not await tool_scope_denied(svc, tenant_id, scope)
         ]
 
     @router.get("/api/v1/api-keys")
@@ -60,11 +66,17 @@ def create_router(svc: DeltaSeedService, access: RequestAccess) -> APIRouter:
         scopes = {scope.strip() for scope in body.scopes if scope.strip()}
         if WILDCARD_SCOPE in scopes and (workspace_id is not None or user["role"] != "admin"):
             raise HTTPException(status_code=400, detail="Select explicit scopes for a workspace API key.")
-        if scopes - API_SCOPES.keys() - {WILDCARD_SCOPE}:
+        available = svc.available_api_scopes()
+        if scopes - available.keys() - {WILDCARD_SCOPE}:
             raise HTTPException(status_code=400, detail="Unknown API key scope.")
         granted = LEGACY_WILDCARD_SCOPES if WILDCARD_SCOPE in scopes else scopes
         for scope in granted:
-            if not account_allows_scope(user, scope):
+            if not account_allows_scope(
+                user,
+                scope,
+                extra_permissions=svc.extra_permissions,
+                extra_scopes=svc.extra_api_scopes,
+            ):
                 raise HTTPException(status_code=403, detail="This scope exceeds your account or workspace permissions.")
             if await tool_scope_denied(svc, tenant_id, scope):
                 raise HTTPException(status_code=403, detail="This scope is disabled by workspace policy.")

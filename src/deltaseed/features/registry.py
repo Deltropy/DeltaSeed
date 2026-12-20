@@ -12,7 +12,7 @@ without exposing endpoints until a deployment opts in.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from deltaseed.config import DeltaSeedConfig
     from deltaseed.interfaces.deps import RequestAccess
     from deltaseed.service import DeltaSeedService
+    from deltaseed.storage.migrations import SchemaMigration
 
 RouterFactory = Callable[["DeltaSeedService", "RequestAccess"], APIRouter]
 MiddlewareFactory = Callable[
@@ -39,6 +40,10 @@ class Feature:
     default_enabled: bool = False
     tags: tuple[str, ...] = field(default_factory=tuple)
     middleware_factory: MiddlewareFactory | None = None
+    permissions: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    api_scopes: dict[str, str] = field(default_factory=dict)
+    blob_kinds: tuple[str, ...] = field(default_factory=tuple)
+    migrations: tuple[SchemaMigration, ...] = field(default_factory=tuple)
 
     def is_enabled(self, cfg: DeltaSeedConfig) -> bool:
         return bool(self.enabled(cfg))
@@ -68,6 +73,10 @@ def _billing_enabled(cfg: DeltaSeedConfig) -> bool:
         and bool(cfg.billing.resolved_secret_key())
         and bool(cfg.billing.resolved_webhook_secret())
     )
+
+
+def _webhooks_enabled(cfg: DeltaSeedConfig) -> bool:
+    return cfg.webhooks.enabled
 
 
 def _load_factory(module: str, attr: str = "create_router") -> RouterFactory:
@@ -140,6 +149,19 @@ FEATURES: tuple[Feature, ...] = (
         enabled=_billing_enabled,
         tags=("optional", "billing"),
     ),
+    Feature(
+        key="webhooks",
+        title="Outbound webhooks",
+        description=(
+            "Workspace-managed outbound webhook endpoints with HMAC-SHA256 signing, "
+            "SSRF protection, retries and delivery logs. Enable with DELTASEED_WEBHOOKS_ENABLED=1."
+        ),
+        router_factory=_load_factory("deltaseed.features.webhooks.router"),
+        enabled=_webhooks_enabled,
+        tags=("optional", "integrations"),
+        permissions={"admin": ("webhooks:manage",)},
+        api_scopes={"webhooks:manage": "Manage workspace outbound webhook endpoints."},
+    ),
 )
 
 
@@ -151,12 +173,20 @@ def mount_features(
     app: FastAPI,
     svc: DeltaSeedService,
     access: RequestAccess,
+    *,
+    extra_features: Iterable[Feature] = (),
 ) -> tuple[str, ...]:
     """Mount every enabled feature router and return the mounted keys."""
     mounted: list[str] = []
-    for feature in FEATURES:
+    for feature in (*FEATURES, *extra_features):
         if not feature.is_enabled(svc.cfg):
             continue
+        svc.register_feature_extensions(
+            permissions=feature.permissions,
+            api_scopes=feature.api_scopes,
+            blob_kinds=feature.blob_kinds,
+            migrations=feature.migrations,
+        )
         app.include_router(feature.router_factory(svc, access))
         if feature.middleware_factory is not None:
             middleware, options = feature.middleware_factory(svc, access)

@@ -110,8 +110,15 @@ def _token_digest(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-def has_permission(role: str, permission: str) -> bool:
-    return permission in RBAC_PERMISSIONS.get(role, set())
+def has_permission(
+    role: str,
+    permission: str,
+    *,
+    extra_permissions: dict[str, set[str]] | None = None,
+) -> bool:
+    if permission in RBAC_PERMISSIONS.get(role, set()):
+        return True
+    return bool(extra_permissions and permission in extra_permissions.get(role, set()))
 
 
 class RBACManager:

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import secrets
+import time
+from collections import deque
 from typing import Any, ClassVar
 
 from fastapi import HTTPException, Request
@@ -16,6 +18,7 @@ from fastapi import HTTPException, Request
 from deltaseed.access_moderation import blocked_http
 from deltaseed.auth import SESSION_COOKIE_NAME, has_permission
 from deltaseed.engine.api_keys import SCOPE_PERMISSIONS, account_allows_scope, looks_like_api_key
+from deltaseed.engine.entitlements import QuotaExceededError, QuotaPeriod
 from deltaseed.engine.usage import bind_usage_actor
 from deltaseed.interfaces.request_tenant import bind_request_tenant
 from deltaseed.service import DeltaSeedService
@@ -27,6 +30,7 @@ class RequestAccess:
     def __init__(self, service: DeltaSeedService) -> None:
         self.service = service
         self.cfg = service.cfg
+        self._public_hits: dict[str, deque[float]] = {}
 
     # --- session helpers -------------------------------------------------
     def extract_session_token(self, request: Request) -> str | None:
@@ -72,13 +76,107 @@ class RequestAccess:
         role = user["role"]
         if role not in {"admin", "pending"}:
             role = user["tenant_roles"].get(tenant_id, role)
-        if not has_permission(role, permission):
-            raise HTTPException(status_code=403, detail=f"Insufficient permissions: requires '{permission}'.")
+        if not has_permission(
+            role, permission, extra_permissions=self.service.extra_permissions
+        ):
+            raise HTTPException(
+                status_code=403, detail=f"Insufficient permissions: requires '{permission}'."
+            )
         await self._raise_workspace_block(
             tenant_id, implicit_appeal=not bool(status.get("session_is_demo"))
         )
         bind_request_tenant(tenant_id)
         return tenant_id, {**user, "effective_role": role}
+
+    PLAN_ORDER: ClassVar[dict[str, int]] = {"personal": 0, "team": 1, "enterprise": 2}
+
+    async def require_plan(
+        self, request: Request, workspace_id: str | None, *, min_plan: str
+    ) -> tuple[str, dict[str, Any], str]:
+        """Require the workspace to be on ``min_plan`` or higher (raises HTTP 402 otherwise)."""
+        if min_plan not in self.PLAN_ORDER:
+            raise ValueError(f"Unknown plan '{min_plan}'.")
+        status = await self.service.rbac.get_status(self.extract_session_token(request))
+        user = status.get("current_user")
+        if user is None:
+            raise HTTPException(status_code=401, detail="A signed-in user session is required.")
+        self._raise_user_block(status)
+        tenant_id = workspace_id or (status.get("active_tenant") or {}).get("tenant_id")
+        tenant = next(
+            (item for item in status["tenants"] if item["tenant_id"] == tenant_id), None
+        )
+        if not tenant_id or tenant is None:
+            raise HTTPException(status_code=403, detail="Workspace access denied.")
+        role = user["role"]
+        if role not in {"admin", "pending"}:
+            role = user["tenant_roles"].get(tenant_id, role)
+        if not has_permission(
+            role, "workspace:read", extra_permissions=self.service.extra_permissions
+        ):
+            raise HTTPException(
+                status_code=403, detail="Insufficient permissions: requires 'workspace:read'."
+            )
+        await self._raise_workspace_block(
+            tenant_id, implicit_appeal=not bool(status.get("session_is_demo"))
+        )
+        current_plan = str(tenant.get("plan") or "personal")
+        if self.PLAN_ORDER.get(current_plan, 0) < self.PLAN_ORDER[min_plan]:
+            raise HTTPException(
+                status_code=402,
+                detail=f"Workspace plan '{min_plan}' or higher is required.",
+            )
+        bind_request_tenant(tenant_id)
+        return tenant_id, {**user, "effective_role": role}, current_plan
+
+    async def enforce_quota(
+        self,
+        request: Request,
+        workspace_id: str | None,
+        *,
+        metric: str,
+        limits: dict[str, int | None],
+        quantity: int = 1,
+        period: QuotaPeriod = "month",
+    ) -> tuple[str, dict[str, Any], dict[str, Any]]:
+        """Check workspace membership, resolve plan, and consume metered quota (HTTP 402 if exceeded)."""
+        tenant_id, user, plan = await self.require_plan(
+            request, workspace_id, min_plan="personal"
+        )
+        try:
+            receipt = await self.service.entitlements.consume(
+                tenant_id,
+                plan=plan,
+                metric=metric,
+                limits=limits,
+                quantity=quantity,
+                period=period,
+            )
+        except QuotaExceededError as exc:
+            raise HTTPException(status_code=402, detail=exc.to_detail()) from exc
+        return tenant_id, user, receipt
+
+    def enforce_public_rate_limit(
+        self,
+        request: Request,
+        *,
+        bucket: str,
+        limit: int = 60,
+        window_seconds: int = 60,
+    ) -> None:
+        """Sliding-window per-IP rate limiter for unauthenticated public tenant routes (HTTP 429)."""
+        client_ip = request.client.host if request.client and request.client.host else "unknown"
+        key = f"{bucket}:{client_ip}"
+        now = time.monotonic()
+        cutoff = now - max(1, window_seconds)
+        window = self._public_hits.setdefault(key, deque())
+        while window and window[0] <= cutoff:
+            window.popleft()
+        if len(window) >= max(1, limit):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Please slow down and try again later.",
+            )
+        window.append(now)
 
     async def require_settings_access(self, request: Request) -> bool:
         """Return whether settings access was granted by platform credentials."""
@@ -211,7 +309,9 @@ class RequestAccess:
             raise HTTPException(
                 status_code=403, detail="Account is pending platform administrator approval."
             )
-        if required_permission and not has_permission(eff_role, required_permission):
+        if required_permission and not has_permission(
+            eff_role, required_permission, extra_permissions=self.service.extra_permissions
+        ):
             raise HTTPException(
                 status_code=403,
                 detail=f"Insufficient permissions: requires '{required_permission}'.",
@@ -245,7 +345,15 @@ class RequestAccess:
             key_actor = None
             if key.get("created_by"):
                 key_actor = await self.service.rbac.api_key_actor(key)
-                if key_actor is None or (scope and not account_allows_scope(key_actor, scope)):
+                if key_actor is None or (
+                    scope
+                    and not account_allows_scope(
+                        key_actor,
+                        scope,
+                        extra_permissions=self.service.extra_permissions,
+                        extra_scopes=self.service.extra_api_scopes,
+                    )
+                ):
                     raise HTTPException(
                         status_code=403,
                         detail="The API key owner no longer has the required access.",
@@ -261,13 +369,19 @@ class RequestAccess:
                 "api_key_id": key["key_id"],
             }
 
-        permission = self.SCOPE_PERMISSIONS.get(scope or "", "settings:read")
+        permission = self.SCOPE_PERMISSIONS.get(scope or "")
+        if permission is None:
+            permission = scope if scope and scope in self.service.extra_api_scopes else "settings:read"
         _, tenant_id, _, user = await self.resolve_tenant_context(
             request, required_permission=permission
         )
         if user is None:
             raise HTTPException(status_code=401, detail="Authentication required.")
-        if not has_permission(user.get("effective_role") or user["role"], permission):
+        if not has_permission(
+            user.get("effective_role") or user["role"],
+            permission,
+            extra_permissions=self.service.extra_permissions,
+        ):
             raise HTTPException(
                 status_code=403, detail=f"Insufficient permissions: requires '{permission}'."
             )
