@@ -11,8 +11,12 @@ implementation through ``deltaseed.storage.tenant_context``.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from deltaseed.storage.migrations import SchemaMigration
 
 
 class StorageBackend(ABC):
@@ -182,3 +186,50 @@ class StorageBackend(ABC):
 
     @abstractmethod
     async def delete_conversation_share(self, conversation_id: str) -> bool: ...
+
+    # --- tenant-scoped module documents (generic extension store) --------
+    @abstractmethod
+    async def put_module_document(
+        self,
+        *,
+        collection: str,
+        doc_id: str,
+        tenant_id: str,
+        data: dict[str, Any],
+        owner_user_id: str = "",
+    ) -> dict[str, Any]: ...
+
+    @abstractmethod
+    async def get_module_document(
+        self, *, collection: str, doc_id: str, tenant_id: str
+    ) -> dict[str, Any] | None: ...
+
+    @abstractmethod
+    async def list_module_documents(
+        self,
+        *,
+        collection: str,
+        tenant_id: str,
+        limit: int = 50,
+        offset: int = 0,
+        owner_user_id: str | None = None,
+    ) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    async def count_module_documents(
+        self,
+        *,
+        collection: str,
+        tenant_id: str,
+        owner_user_id: str | None = None,
+    ) -> int: ...
+
+    @abstractmethod
+    async def delete_module_document(
+        self, *, collection: str, doc_id: str, tenant_id: str
+    ) -> bool: ...
+
+    # --- module SQL migrations ------------------------------------------
+    @abstractmethod
+    async def apply_migrations(self, migrations: Iterable[SchemaMigration]) -> list[str]:
+        """Apply any unapplied module SQL migrations and return newly applied IDs."""

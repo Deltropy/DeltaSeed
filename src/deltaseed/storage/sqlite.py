@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import aiosqlite
 
 from deltaseed.storage.base import StorageBackend
+from deltaseed.storage.migrations import SchemaMigration
 
 SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS system_settings (
@@ -98,6 +100,24 @@ CREATE TABLE IF NOT EXISTS conversation_shares (
     allow_clone     INTEGER NOT NULL DEFAULT 1,
     created_by      TEXT NOT NULL DEFAULT '',
     created_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS module_documents (
+    tenant_id       TEXT NOT NULL DEFAULT 'default',
+    collection      TEXT NOT NULL,
+    doc_id          TEXT NOT NULL,
+    owner_user_id   TEXT NOT NULL DEFAULT '',
+    data_json       TEXT NOT NULL DEFAULT '{}',
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, collection, doc_id)
+);
+CREATE INDEX IF NOT EXISTS idx_module_docs_tenant_col
+    ON module_documents(tenant_id, collection, updated_at);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    id          TEXT PRIMARY KEY,
+    applied_at  TEXT NOT NULL
 );
 """
 
@@ -600,3 +620,120 @@ class SqliteStorage(StorageBackend):
         )
         await self.conn.commit()
         return cur.rowcount > 0
+
+    # --- tenant-scoped module documents ---------------------------------
+    @staticmethod
+    def _module_doc_row(row: Any) -> dict[str, Any]:
+        item = _row(row)
+        item["data"] = json.loads(item.pop("data_json") or "{}")
+        return item
+
+    async def put_module_document(
+        self,
+        *,
+        collection: str,
+        doc_id: str,
+        tenant_id: str,
+        data: dict[str, Any],
+        owner_user_id: str = "",
+    ) -> dict[str, Any]:
+        now = _now()
+        payload = json.dumps(data, ensure_ascii=False)
+        await self.conn.execute(
+            "INSERT INTO module_documents(tenant_id, collection, doc_id, owner_user_id, "
+            "data_json, created_at, updated_at) VALUES(?,?,?,?,?,?,?) "
+            "ON CONFLICT(tenant_id, collection, doc_id) DO UPDATE SET "
+            "data_json = excluded.data_json, "
+            "owner_user_id = CASE WHEN excluded.owner_user_id != '' THEN excluded.owner_user_id "
+            "ELSE module_documents.owner_user_id END, "
+            "updated_at = excluded.updated_at",
+            (tenant_id, collection, doc_id, owner_user_id, payload, now, now),
+        )
+        await self.conn.commit()
+        saved = await self.get_module_document(
+            collection=collection, doc_id=doc_id, tenant_id=tenant_id
+        )
+        assert saved is not None
+        return saved
+
+    async def get_module_document(
+        self, *, collection: str, doc_id: str, tenant_id: str
+    ) -> dict[str, Any] | None:
+        cur = await self.conn.execute(
+            "SELECT tenant_id, collection, doc_id, owner_user_id, data_json, created_at, "
+            "updated_at FROM module_documents "
+            "WHERE tenant_id = ? AND collection = ? AND doc_id = ?",
+            (tenant_id, collection, doc_id),
+        )
+        row = await cur.fetchone()
+        return self._module_doc_row(row) if row is not None else None
+
+    async def list_module_documents(
+        self,
+        *,
+        collection: str,
+        tenant_id: str,
+        limit: int = 50,
+        offset: int = 0,
+        owner_user_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses = ["tenant_id = ?", "collection = ?"]
+        params: list[Any] = [tenant_id, collection]
+        if owner_user_id is not None:
+            clauses.append("owner_user_id = ?")
+            params.append(owner_user_id)
+        params.extend([max(1, int(limit)), max(0, int(offset))])
+        cur = await self.conn.execute(
+            f"SELECT tenant_id, collection, doc_id, owner_user_id, data_json, created_at, "
+            f"updated_at FROM module_documents WHERE {' AND '.join(clauses)} "
+            f"ORDER BY updated_at DESC, doc_id ASC LIMIT ? OFFSET ?",
+            tuple(params),
+        )
+        return [self._module_doc_row(row) for row in await cur.fetchall()]
+
+    async def count_module_documents(
+        self,
+        *,
+        collection: str,
+        tenant_id: str,
+        owner_user_id: str | None = None,
+    ) -> int:
+        clauses = ["tenant_id = ?", "collection = ?"]
+        params: list[Any] = [tenant_id, collection]
+        if owner_user_id is not None:
+            clauses.append("owner_user_id = ?")
+            params.append(owner_user_id)
+        cur = await self.conn.execute(
+            f"SELECT COUNT(*) AS cnt FROM module_documents WHERE {' AND '.join(clauses)}",
+            tuple(params),
+        )
+        row = await cur.fetchone()
+        return int(row["cnt"]) if row is not None else 0
+
+    async def delete_module_document(
+        self, *, collection: str, doc_id: str, tenant_id: str
+    ) -> bool:
+        cur = await self.conn.execute(
+            "DELETE FROM module_documents WHERE tenant_id = ? AND collection = ? AND doc_id = ?",
+            (tenant_id, collection, doc_id),
+        )
+        await self.conn.commit()
+        return cur.rowcount > 0
+
+    async def apply_migrations(self, migrations: Iterable[SchemaMigration]) -> list[str]:
+        applied: list[str] = []
+        for mig in migrations:
+            cur = await self.conn.execute(
+                "SELECT 1 FROM schema_migrations WHERE id = ?", (mig.id,)
+            )
+            if await cur.fetchone() is not None:
+                continue
+            if mig.sqlite_sql.strip():
+                await self.conn.executescript(mig.sqlite_sql)
+            await self.conn.execute(
+                "INSERT INTO schema_migrations(id, applied_at) VALUES(?, ?)",
+                (mig.id, _now()),
+            )
+            await self.conn.commit()
+            applied.append(mig.id)
+        return applied
